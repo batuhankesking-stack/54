@@ -3,166 +3,148 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1a1608" />
+  <meta name="theme-color" content="#0d0b07" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Backrooms Kaos Co-op 3D</title>
+  <meta name="screen-orientation" content="landscape" />
+  <title>54KAÇIŞ</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- 3D Canvas Container -->
+  <!-- 3D WebGL Scene -->
   <div id="game-container"></div>
 
-  <!-- Blackout & Flicker Screen Tint -->
+  <!-- Blackout / Emergency Overlay -->
   <div id="blackout-overlay"></div>
 
-  <!-- Jumpscare / Caught Comedy Overlay -->
+  <!-- Jumpscare / Caught Overlay -->
   <div id="caught-overlay" class="hidden">
-    <img id="caught-img" src="" alt="Yakalandın!" />
-    <div class="caught-text" id="caught-text">YAKALANDIN! 💀</div>
+    <img id="caught-img" src="assets/chasers/chaser-1.jpg" alt="Yakalandın" />
+    <div class="caught-text" id="caught-text">YAKALANDIN!</div>
   </div>
 
-  <!-- Lobby / Start Screen -->
+  <!-- Portrait Rotate Prompt (Mobile Landscape Enforcement) -->
+  <div id="rotate-overlay" class="hidden">
+    <div class="rotate-box">
+      <div class="rotate-icon">📱↻</div>
+      <h2>Telefonu Yatay Çevir</h2>
+      <p>54KAÇIŞ yatay tam ekranda oynanır.</p>
+      <button id="btn-force-landscape" class="btn btn-primary">Tam Ekran Yatay Aç</button>
+    </div>
+  </div>
+
+  <!-- PRO Minimal Main Menu (Sadece: İsim Seç, Oda Kur, Odaya Katıl) -->
   <div id="lobby-screen">
-    <div class="lobby-card">
-      <div class="badge-top">3D SONSUZ BACKROOMS • 2-4 KİŞİLİK CO-OP</div>
-      <h1>BACKROOMS <span class="accent">KAOS</span></h1>
-      <p class="subtitle">
-        Amaç yok, çıkış yok! Masaların altına saklan, garipleşen sonsuz koridorlarda arkadaşınla kaç!
-      </p>
-
-      <div class="form-row">
-        <label for="player-name">Oyuncu Adın</label>
-        <input id="player-name" type="text" maxlength="14" placeholder="Örn: Kanka1" value="Kanka" />
+    <div class="menu-card">
+      <div class="brand">
+        <span class="brand-tag">2–4 KİŞİLİK CO-OP</span>
+        <h1 class="brand-title">54<span class="brand-red">KAÇIŞ</span></h1>
       </div>
 
-      <!-- Custom Chaser Upload -->
-      <div class="chaser-upload-box">
-        <div class="upload-info">
-          <img id="chaser-preview" src="assets/chasers/chaser-1.jpg" alt="Kovalayan" />
-          <div>
-            <strong>Kovalayan Canavar Görseli</strong>
-            <small>Varsayılan görsel hazır! İstersen ekstra foto da ekleyebilirsin.</small>
-          </div>
+      <div id="menu-main-fields" class="menu-fields">
+        <input id="player-name" class="pro-input" type="text" maxlength="14" placeholder="İsmini yaz..." value="Oyuncu" />
+
+        <button id="btn-host" class="btn btn-primary btn-lg">Oda Kur</button>
+
+        <div class="join-group">
+          <input id="join-code-input" class="pro-input code-input" type="text" maxlength="8" placeholder="Oda Kodu" autocapitalize="characters" />
+          <button id="btn-join" class="btn btn-secondary">Odaya Katıl</button>
         </div>
-        <label class="btn btn-small btn-secondary upload-btn">
-          + Foto Ekle
-          <input id="custom-chaser-input" type="file" accept="image/*" multiple hidden />
-        </label>
-      </div>
-      <div id="chaser-chips" class="chaser-chips"></div>
-
-      <!-- Mode Buttons -->
-      <div class="lobby-actions">
-        <button id="btn-solo" class="btn btn-primary">🎮 Tek Kişilik Başla</button>
-        <button id="btn-host" class="btn btn-accent">📡 Oda Kur (Max 4)</button>
       </div>
 
-      <div class="join-row">
-        <input id="join-code-input" type="text" maxlength="10" placeholder="Oda Kodu (Örn: K4OS1)" autocapitalize="characters" />
-        <button id="btn-join" class="btn btn-secondary">Katıl</button>
-      </div>
-
-      <!-- Host Waiting Panel -->
+      <!-- Clean Room Waiting State -->
       <div id="room-panel" class="room-panel hidden">
-        <div class="room-code-line">
-          <span>Oda Kodu:</span>
-          <strong id="room-code-display">----</strong>
-          <button id="btn-copy-link" class="btn btn-small btn-accent">Linki Kopyala</button>
+        <div class="room-top">
+          <div>
+            <span class="room-lbl">ODA KODU</span>
+            <strong id="room-code-display">-----</strong>
+          </div>
+          <button id="btn-copy-link" class="btn btn-small btn-secondary">Link Kopyala</button>
         </div>
-        <div id="net-status" class="net-status">Bağlantı hazırlanıyor...</div>
-        <button id="btn-start-coop" class="btn btn-primary hidden">🚀 Oyunu Başlat!</button>
+        <div id="net-status" class="net-status">Bağlanıyor...</div>
+        <div class="room-actions">
+          <button id="btn-start-coop" class="btn btn-primary btn-lg hidden">Oyuna Başla</button>
+          <button id="btn-leave-room" class="btn btn-small btn-ghost">Geri</button>
+        </div>
       </div>
 
-      <!-- Settings Row -->
-      <div class="settings-row">
-        <label class="toggle-chip">
-          <span>Grafik:</span>
-          <select id="quality-select">
-            <option value="fast" selected>Akıcı (Mobil 60 FPS)</option>
-            <option value="high">Yüksek Keskinlik</option>
-          </select>
-        </label>
-        <label class="toggle-chip">
-          <span>Hassasiyet:</span>
-          <input id="sens-slider" type="range" min="0.5" max="2.5" step="0.1" value="1.2" />
-        </label>
-      </div>
-
-      <div class="controls-hint">
-        📱 <b>Mobil:</b> Sol parmak yürü, sağ parmak bak, <b>SAKLAN</b> ile masanın altına gir!<br />
-        💻 <b>PC:</b> WASD + Fare + <b>C/Ctrl</b> Saklan + <b>Shift</b> Koş + <b>1-4</b> Sesler
-      </div>
+      <button id="btn-solo" class="solo-link">Tek Kişilik Gir</button>
     </div>
   </div>
 
-  <!-- In-Game HUD -->
+  <!-- Landscape In-Game HUD -->
   <div id="hud" class="hidden">
-    <!-- Top Bar -->
-    <div class="hud-top">
-      <div class="hud-stats">
-        <div class="stat-pill" id="stat-distance">📏 0m</div>
-        <div class="stat-pill" id="stat-chaos">🌀 Kaos %0</div>
-        <div class="stat-pill" id="stat-caught">💀 0</div>
+    <!-- Top Left: Mini Radar (Never lose friends!) + Score/Stats -->
+    <div class="hud-left">
+      <div class="radar-wrap">
+        <canvas id="radar-canvas" width="110" height="110"></canvas>
       </div>
-
-      <div class="hud-center-alerts">
-        <div id="biome-banner" class="biome-banner">Sarı Koridorlar</div>
-        <div id="light-banner" class="light-banner hidden">⚡ IŞIKLAR GİTTİ!</div>
-        <div id="hide-banner" class="hide-banner hidden">🛡️ MASANIN ALTINDASIN (GÖRÜNMEZSİN)</div>
-        <div id="table-hint" class="table-hint hidden">👇 Masanın altına girmek için SAKLAN'a bas!</div>
-      </div>
-
-      <div class="hud-right-top">
-        <div id="coop-badge" class="stat-pill coop-pill hidden">👥 Tek</div>
-        <button id="btn-sound-toggle" class="icon-btn" title="Ses">🔊</button>
-        <button id="btn-menu" class="icon-btn" title="Menü">⚙️</button>
+      <div class="stats-col">
+        <div class="stat-chip" id="stat-score">🏆 0</div>
+        <div class="stat-chip" id="stat-distance">📏 0m</div>
+        <div class="stat-chip" id="stat-speed-buff" style="display:none;">⚡ TURBO</div>
       </div>
     </div>
 
-    <!-- Meme / Speech Toast -->
+    <!-- Top Center: Zone & Hide Alerts -->
+    <div class="hud-center">
+      <div id="biome-banner" class="pill-banner">Sarı Ofisler</div>
+      <div id="event-banner" class="pill-alert hidden">⚡ ELEKTRİKLER KESİLDİ!</div>
+      <div id="hide-banner" class="pill-hide hidden">🛡️ MASANIN ALTINDASIN — GÖRÜNMEZSİN</div>
+      <div id="table-hint" class="pill-hint hidden">Masanın altına girmek için SAKLAN'a bas</div>
+    </div>
+
+    <!-- Top Right: Friends Distance + Audio/Menu -->
+    <div class="hud-right">
+      <div id="friends-chip" class="friends-chip hidden"></div>
+      <div class="top-icons">
+        <button id="btn-sound-toggle" class="icon-btn" title="Ses">🔊</button>
+        <button id="btn-fullscreen" class="icon-btn" title="Tam Ekran">⛶</button>
+        <button id="btn-menu" class="icon-btn" title="Menü">✕</button>
+      </div>
+      <div class="emote-grid">
+        <button class="emote-btn" data-emote="run">🏃 KAÇ</button>
+        <button class="emote-btn" data-emote="table">🪑 MASA</button>
+        <button class="emote-btn" data-emote="bruh">🗿 BRUH</button>
+        <button class="emote-btn" data-emote="boom">💥 BOOM</button>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
     <div id="meme-toast" class="meme-toast hidden"></div>
 
-    <!-- Quick Funny Sound Bar -->
-    <div class="emote-bar">
-      <button class="emote-btn" data-emote="run">🏃 KAÇ!</button>
-      <button class="emote-btn" data-emote="table">🪑 MASA!</button>
-      <button class="emote-btn" data-emote="bruh">🗿 BRUH</button>
-      <button class="emote-btn" data-emote="boom">💥 BOOM</button>
-    </div>
-
-    <!-- Left Touch Area: Virtual Joystick -->
+    <!-- Left Touch Zone: Floating Dynamic Joystick -->
     <div id="joystick-zone">
       <div id="joystick-base">
         <div id="joystick-stick"></div>
       </div>
     </div>
 
-    <!-- Right Touch Area: Camera Look -->
+    <!-- Right Touch Zone: Smooth Camera Look -->
     <div id="look-zone"></div>
 
-    <!-- Right Action Buttons (Mobile) -->
+    <!-- Right Ergonomic Action Pad -->
     <div class="action-pad">
-      <button id="btn-crouch" class="action-btn crouch-btn">
-        <span class="act-icon">🪑</span>
-        <span class="act-label">SAKLAN</span>
-      </button>
-      <div class="action-subrow">
-        <button id="btn-sprint" class="action-btn sprint-btn">
-          <span class="act-icon">⚡</span>
-          <span class="act-label">KOŞ</span>
-        </button>
-        <button id="btn-jump" class="action-btn jump-btn">
-          <span class="act-icon">⬆️</span>
-          <span class="act-label">ZIPLA</span>
-        </button>
-      </div>
       <div class="stamina-wrap">
         <div id="stamina-bar"></div>
       </div>
+      <div class="action-row">
+        <button id="btn-jump" class="act-btn act-sm">
+          <span>⬆️</span>
+          <small>ZIPLA</small>
+        </button>
+        <button id="btn-sprint" class="act-btn act-sm">
+          <span>⚡</span>
+          <small>KOŞ</small>
+        </button>
+      </div>
+      <button id="btn-crouch" class="act-btn act-crouch">
+        <span>🪑</span>
+        <small>SAKLAN</small>
+      </button>
     </div>
   </div>
 
-  <!-- Vendor Libs (Offline & GitHub Pages Safe) -->
+  <!-- Offline & GitHub Pages Safe Libs -->
   <script src="lib/three.min.js"></script>
   <script src="lib/peerjs.min.js"></script>
 

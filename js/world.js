@@ -1,15 +1,15 @@
-// Infinite Procedural Backrooms Chunk Engine (Mobile 60 FPS Optimized)
+// Detailed Infinite Indoor & Outdoor Backrooms Engine for 54KAÇIŞ (Mobile 60 FPS)
 window.BackroomsWorld = (function () {
-  const CHUNK_SIZE = 16;
-  const CELL_SIZE = 4;
-  const WALL_H = 3.8;
-  const ACTIVE_RADIUS = 2; // 5x5 = 25 active chunks
+  const CHUNK_SIZE = 24;
+  const CELL_SIZE = 6;
+  const WALL_H = 4.2;
+  const ACTIVE_RADIUS = 2; // 5x5 = 25 chunks (120m x 120m active area)
 
   let scene = null;
-  let worldSeed = 1337;
-  const chunks = new Map(); // key "cx,cz" -> chunkData
+  let worldSeed = 5454;
+  const chunks = new Map();
+  const collectedIds = new Set(); // Track picked-up items
 
-  // Shared materials
   let mats = null;
   let sharedGeos = null;
 
@@ -30,7 +30,6 @@ window.BackroomsWorld = (function () {
     };
   }
 
-  // Merge an array of { x, y, z, w, h, d } boxes into 1 BufferGeometry (huge mobile FPS boost)
   function mergeBoxes(specs) {
     const count = specs.length;
     if (count === 0) return null;
@@ -40,8 +39,8 @@ window.BackroomsWorld = (function () {
     const bUv = base.attributes.uv.array;
     const bIdx = base.index.array;
 
-    const vPerBox = bPos.length / 3; // 24
-    const iPerBox = bIdx.length;     // 36
+    const vPerBox = bPos.length / 3;
+    const iPerBox = bIdx.length;
 
     const pos = new Float32Array(count * vPerBox * 3);
     const norm = new Float32Array(count * vPerBox * 3);
@@ -64,8 +63,7 @@ window.BackroomsWorld = (function () {
 
         const i2 = i * 2;
         const d2 = (vOff + i) * 2;
-        // Scale UVs lightly so walls don't look stretched
-        const uScale = Math.max(s.w, s.d) * 0.35;
+        const uScale = Math.max(s.w, s.d) * 0.28;
         uv[d2] = bUv[i2] * Math.max(1, uScale);
         uv[d2 + 1] = bUv[i2 + 1];
       }
@@ -86,59 +84,94 @@ window.BackroomsWorld = (function () {
 
   function init(threeScene, seed) {
     scene = threeScene;
-    worldSeed = seed || 1337;
-
+    worldSeed = seed || 5454;
     const T = window.BackroomsTextures;
+
     mats = {
-      wallClassic: new THREE.MeshLambertMaterial({ map: T.wallClassic() }),
-      wallDisco: new THREE.MeshLambertMaterial({ map: T.wallDisco(), emissive: 0x220033 }),
+      wallIndoor: new THREE.MeshLambertMaterial({ map: T.wallIndoor() }),
       wallWar: new THREE.MeshLambertMaterial({ map: T.wallWar() }),
-      wallGlitch: new THREE.MeshLambertMaterial({ map: T.wallGlitch(), emissive: 0x052820 }),
-      floor: new THREE.MeshLambertMaterial({ map: T.floorCarpet() }),
+      floorCarpet: new THREE.MeshLambertMaterial({ map: T.floorCarpet() }),
+      floorGrass: new THREE.MeshLambertMaterial({ map: T.floorOutdoorGrass() }),
+      floorWar: new THREE.MeshLambertMaterial({ map: T.floorWarGround() }),
+      floorPool: new THREE.MeshBasicMaterial({ map: T.floorPool() }),
       ceiling: new THREE.MeshLambertMaterial({
         map: T.ceilingTiles(),
-        emissive: 0xfff8d0,
-        emissiveIntensity: 0.32
+        emissive: 0xfff8d5,
+        emissiveIntensity: 0.35
       }),
-      warSkyCeiling: new THREE.MeshBasicMaterial({ color: 0x3b6cb7 }),
+      lampGlow: new THREE.MeshBasicMaterial({ color: 0xfff6bd }),
+      lampPole: new THREE.MeshLambertMaterial({ color: 0x26292e }),
+      treeTrunk: new THREE.MeshLambertMaterial({ color: 0x4f351f }),
+      treeLeaves: new THREE.MeshLambertMaterial({ color: 0x1d4d27 }),
       table: new THREE.MeshLambertMaterial({ map: T.tableWood() }),
-      sandbag: new THREE.MeshLambertMaterial({ color: 0x9c8b62 })
+      tableProp: new THREE.MeshLambertMaterial({ color: 0x272a30 }),
+      sandbag: new THREE.MeshLambertMaterial({ color: 0x8f7f56 }),
+      stageWood: new THREE.MeshLambertMaterial({ color: 0x2b1c3d, emissive: 0x1f0a36 }),
+      posters: [
+        new THREE.MeshBasicMaterial({ map: T.posterTex(0) }),
+        new THREE.MeshBasicMaterial({ map: T.posterTex(1) }),
+        new THREE.MeshBasicMaterial({ map: T.posterTex(2) }),
+        new THREE.MeshBasicMaterial({ map: T.posterTex(3) })
+      ],
+      pickupSpeed: new THREE.MeshBasicMaterial({ color: 0x00f0ff }),
+      pickupGold: new THREE.MeshBasicMaterial({ color: 0xfacc15 })
     };
 
     sharedGeos = {
-      plane: new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE)
+      plane: new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE),
+      poolPlane: new THREE.PlaneGeometry(8, 8),
+      posterPlane: new THREE.PlaneGeometry(1.5, 1.5),
+      pickupBox: new THREE.BoxGeometry(0.55, 0.75, 0.55),
+      pickupOct: new THREE.OctahedronGeometry(0.48, 0)
     };
   }
 
   function setSeed(newSeed) {
     if (worldSeed === newSeed) return;
     worldSeed = newSeed;
+    collectedIds.clear();
     clearAll();
   }
 
   function setCeilingGlow(level) {
     if (!mats) return;
-    mats.ceiling.emissiveIntensity = 0.36 * level;
+    mats.ceiling.emissiveIntensity = 0.38 * level;
+    mats.lampGlow.color.setRGB(level, level * 0.96, level * 0.74);
   }
 
-  function pickBiome(cx, cz, rng) {
-    const dist = Math.hypot(cx, cz);
-    if (cx === 0 && cz === 0) return 'classic';
+  function pickZone(cx, cz, rng) {
+    if (cx === 0 && cz === 0) return 'indoor';
+    if (cx === 0 && cz === -1) return 'courtyard'; // Guaranteed outdoor view right outside spawn!
+    if (cx === 1 && cz === 0) return 'stage';      // Guaranteed early stage landmark!
+
     const r = rng();
-    // Early chunks mix classic + pigs/dogs quickly so fun starts right away!
-    if (dist <= 1.5) {
-      if (r < 0.4) return 'classic';
-      if (r < 0.7) return 'disco';
-      return 'choir';
-    }
-    // Infinite escalation: weirder biomes become way more common further out
-    const weirdChance = Math.min(0.88, 0.48 + dist * 0.04);
-    if (r > weirdChance) return 'classic';
-    const sub = rng();
-    if (sub < 0.28) return 'disco';
-    if (sub < 0.56) return 'choir';
-    if (sub < 0.80) return 'war';
-    return 'glitch';
+    if (r < 0.46) return 'indoor';
+    if (r < 0.76) return 'courtyard';
+    if (r < 0.90) return 'warzone';
+    return 'stage';
+  }
+
+  function addTableWithDetail(tables, tableSpecs, detailSpecs, lx, lz, wx, wz) {
+    const halfW = 1.35;
+    const halfD = 0.9;
+    const topY = 1.15;
+    tables.push({ x: wx, z: wz, halfW, halfD, topY });
+
+    // Tabletop
+    tableSpecs.push({ x: lx, y: topY, z: lz, w: halfW * 2, h: 0.1, d: halfD * 2 });
+    // 4 legs
+    const legH = topY - 0.05;
+    const legY = legH / 2;
+    const oxL = halfW - 0.12;
+    const ozL = halfD - 0.12;
+    tableSpecs.push({ x: lx - oxL, y: legY, z: lz - ozL, w: 0.12, h: legH, d: 0.12 });
+    tableSpecs.push({ x: lx + oxL, y: legY, z: lz - ozL, w: 0.12, h: legH, d: 0.12 });
+    tableSpecs.push({ x: lx - oxL, y: legY, z: lz + ozL, w: 0.12, h: legH, d: 0.12 });
+    tableSpecs.push({ x: lx + oxL, y: legY, z: lz + ozL, w: 0.12, h: legH, d: 0.12 });
+
+    // Small office monitor / prop on top of table for visual detail
+    detailSpecs.push({ x: lx - 0.35, y: topY + 0.25, z: lz, w: 0.52, h: 0.38, d: 0.08 });
+    detailSpecs.push({ x: lx - 0.35, y: topY + 0.08, z: lz, w: 0.22, h: 0.08, d: 0.22 });
   }
 
   function buildChunk(cx, cz) {
@@ -146,169 +179,217 @@ window.BackroomsWorld = (function () {
     if (chunks.has(key)) return;
 
     const rng = makeRng(hash2D(worldSeed, cx, cz));
-    const biome = pickBiome(cx, cz, rng);
+    const zone = pickZone(cx, cz, rng);
     const group = new THREE.Group();
     const ox = cx * CHUNK_SIZE;
     const oz = cz * CHUNK_SIZE;
     group.position.set(ox, 0, oz);
 
-    // Floor & Ceiling
-    const floor = new THREE.Mesh(sharedGeos.plane, mats.floor);
+    // Floor
+    const floorMat =
+      zone === 'courtyard' ? mats.floorGrass :
+      zone === 'warzone' ? mats.floorWar :
+      mats.floorCarpet;
+    const floor = new THREE.Mesh(sharedGeos.plane, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(CHUNK_SIZE / 2, 0, CHUNK_SIZE / 2);
     group.add(floor);
 
-    const ceilMat = biome === 'war' ? mats.warSkyCeiling : mats.ceiling;
-    const ceil = new THREE.Mesh(sharedGeos.plane, ceilMat);
-    ceil.rotation.x = Math.PI / 2;
-    ceil.position.set(CHUNK_SIZE / 2, WALL_H + (biome === 'war' ? 2.4 : 0), CHUNK_SIZE / 2);
-    group.add(ceil);
-
-    // Maze-like open Backrooms walls + pillars (leave spawn cell 0,0 open!)
     const wallSpecs = [];
-    const wallBoxes = []; // World coordinates {minX, maxX, minZ, maxZ}
-    const wallThick = 0.45;
+    const wallBoxes = [];
+    const tableSpecs = [];
+    const detailSpecs = [];
+    const lampSpecs = [];
+    const treeTrunkSpecs = [];
+    const treeLeafSpecs = [];
+    const tables = [];
 
-    for (let gx = 0; gx < 4; gx++) {
-      for (let gz = 0; gz < 4; gz++) {
-        const isSpawnCenter = (cx === 0 && cz === 0 && gx >= 1 && gx <= 2 && gz >= 1 && gz <= 2);
-        if (isSpawnCenter) continue;
+    // Ceiling only for INDOOR zone! Courtyard, Warzone & Stage are OPEN AIR ("DIŞARISI")!
+    if (zone === 'indoor') {
+      const ceil = new THREE.Mesh(sharedGeos.plane, mats.ceiling);
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.set(CHUNK_SIZE / 2, WALL_H, CHUNK_SIZE / 2);
+      group.add(ceil);
 
-        const cellX = gx * CELL_SIZE;
-        const cellZ = gz * CELL_SIZE;
-        const roll = rng();
+      // Clean architectural rooms/pillars with generous doorways (no messy clutter!)
+      const wallThick = 0.55;
+      for (let gx = 0; gx < 4; gx++) {
+        for (let gz = 0; gz < 4; gz++) {
+          // Leave spawn room (0,0) center clear
+          if (cx === 0 && cz === 0 && gx >= 1 && gx <= 2 && gz >= 1 && gz <= 2) continue;
 
-        // Place occasional interior wall segments or pillars, keeping plenty of gaps
-        if (roll < 0.24) {
-          // Horizontal wall segment inside cell
-          const w = CELL_SIZE * 0.85;
-          const d = wallThick;
-          const lx = cellX + CELL_SIZE * 0.5;
-          const lz = cellZ + 0.35;
-          wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w, h: WALL_H, d });
-          wallBoxes.push({
-            minX: ox + lx - w / 2, maxX: ox + lx + w / 2,
-            minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2
-          });
-        } else if (roll < 0.46) {
-          // Vertical wall segment
-          const w = wallThick;
-          const d = CELL_SIZE * 0.85;
-          const lx = cellX + 0.35;
-          const lz = cellZ + CELL_SIZE * 0.5;
-          wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w, h: WALL_H, d });
-          wallBoxes.push({
-            minX: ox + lx - w / 2, maxX: ox + lx + w / 2,
-            minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2
-          });
-        } else if (roll < 0.56) {
-          // Square Backrooms pillar
-          const s = 0.9;
-          const lx = cellX + CELL_SIZE * 0.5;
-          const lz = cellZ + CELL_SIZE * 0.5;
-          wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w: s, h: WALL_H, d: s });
-          wallBoxes.push({
-            minX: ox + lx - s / 2, maxX: ox + lx + s / 2,
-            minZ: oz + lz - s / 2, maxZ: oz + lz + s / 2
-          });
+          const cellX = gx * CELL_SIZE;
+          const cellZ = gz * CELL_SIZE;
+          const roll = rng();
+
+          if (roll < 0.22) {
+            // Room wall with doorway gap
+            const w = CELL_SIZE * 0.72;
+            const d = wallThick;
+            const lx = cellX + CELL_SIZE * 0.5;
+            const lz = cellZ + 0.5;
+            wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w, h: WALL_H, d });
+            wallBoxes.push({ minX: ox + lx - w / 2, maxX: ox + lx + w / 2, minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2 });
+
+            // Occasional framed meme poster
+            if (rng() < 0.35) {
+              const pMesh = new THREE.Mesh(sharedGeos.posterPlane, mats.posters[Math.floor(rng() * 4)]);
+              pMesh.position.set(lx, 2.2, lz + d / 2 + 0.03);
+              group.add(pMesh);
+            }
+          } else if (roll < 0.40) {
+            const w = wallThick;
+            const d = CELL_SIZE * 0.72;
+            const lx = cellX + 0.5;
+            const lz = cellZ + CELL_SIZE * 0.5;
+            wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w, h: WALL_H, d });
+            wallBoxes.push({ minX: ox + lx - w / 2, maxX: ox + lx + w / 2, minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2 });
+          } else if (roll < 0.50) {
+            // Wide Backrooms architectural pillar
+            const s = 1.1;
+            const lx = cellX + CELL_SIZE * 0.5;
+            const lz = cellZ + CELL_SIZE * 0.5;
+            wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w: s, h: WALL_H, d: s });
+            wallBoxes.push({ minX: ox + lx - s / 2, maxX: ox + lx + s / 2, minZ: oz + lz - s / 2, maxZ: oz + lz + s / 2 });
+          }
         }
+      }
+    } else if (zone === 'courtyard') {
+      // Outdoor Courtyard: Central glowing pool + streetlamps + trees!
+      const pool = new THREE.Mesh(sharedGeos.poolPlane, mats.floorPool);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(CHUNK_SIZE / 2, 0.03, CHUNK_SIZE / 2);
+      group.add(pool);
+
+      // 4 Streetlamps at plaza corners
+      const corners = [[4, 4], [20, 4], [4, 20], [20, 20]];
+      for (const [lx, lz] of corners) {
+        detailSpecs.push({ x: lx, y: 2.3, z: lz, w: 0.22, h: 4.6, d: 0.22 });
+        lampSpecs.push({ x: lx, y: 4.75, z: lz, w: 0.65, h: 0.32, d: 0.65 });
+      }
+
+      // 4 Trees along outer perimeter
+      const treeSpots = [[2.2, 12], [21.8, 12], [12, 2.2], [12, 21.8]];
+      for (const [tx, tz] of treeSpots) {
+        if (rng() < 0.75) {
+          treeTrunkSpecs.push({ x: tx, y: 1.6, z: tz, w: 0.55, h: 3.2, d: 0.55 });
+          treeLeafSpecs.push({ x: tx, y: 3.8, z: tz, w: 2.2, h: 2.0, d: 2.2 });
+          treeLeafSpecs.push({ x: tx, y: 5.1, z: tz, w: 1.4, h: 1.3, d: 1.4 });
+          wallBoxes.push({ minX: ox + tx - 0.35, maxX: ox + tx + 0.35, minZ: oz + tz - 0.35, maxZ: oz + tz + 0.35 });
+        }
+      }
+    } else if (zone === 'warzone') {
+      // Open-sky Military War Front: Sandbag bunkers + watchtower + crates
+      const bunkers = [
+        { x: 6, y: 0.45, z: 6, w: 3.4, h: 0.9, d: 0.8 },
+        { x: 18, y: 0.45, z: 6, w: 3.4, h: 0.9, d: 0.8 },
+        { x: 6, y: 0.45, z: 18, w: 0.8, h: 0.9, d: 3.4 },
+        { x: 18, y: 0.45, z: 18, w: 0.8, h: 0.9, d: 3.4 }
+      ];
+      for (const b of bunkers) {
+        wallSpecs.push(b);
+        wallBoxes.push({ minX: ox + b.x - b.w / 2, maxX: ox + b.x + b.w / 2, minZ: oz + b.z - b.d / 2, maxZ: oz + b.z + b.d / 2 });
+      }
+      // Corner watchtower frame
+      detailSpecs.push({ x: 3.5, y: 3.0, z: 3.5, w: 1.6, h: 6.0, d: 1.6 });
+      wallBoxes.push({ minX: ox + 2.7, maxX: ox + 4.3, minZ: oz + 2.7, maxZ: oz + 4.3 });
+    } else if (zone === 'stage') {
+      // Special Rare Disco / Choir Plaza (open sky + raised stage in center)
+      const stageMesh = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.65, 7.2), mats.stageWood);
+      stageMesh.position.set(CHUNK_SIZE / 2, 0.325, CHUNK_SIZE / 2);
+      group.add(stageMesh);
+      wallBoxes.push({
+        minX: ox + CHUNK_SIZE / 2 - 3.6,
+        maxX: ox + CHUNK_SIZE / 2 + 3.6,
+        minZ: oz + CHUNK_SIZE / 2 - 3.6,
+        maxZ: oz + CHUNK_SIZE / 2 + 3.6
+      });
+      // Stage corner spotlights
+      for (const [lx, lz] of [[8, 8], [16, 8], [8, 16], [16, 16]]) {
+        detailSpecs.push({ x: lx, y: 2.2, z: lz, w: 0.2, h: 4.4, d: 0.2 });
+        lampSpecs.push({ x: lx, y: 4.5, z: lz, w: 0.55, h: 0.35, d: 0.55 });
       }
     }
 
-    const wallGeo = mergeBoxes(wallSpecs);
-    let wallMesh = null;
-    if (wallGeo) {
-      const wMat =
-        biome === 'disco' ? mats.wallDisco :
-        biome === 'war' ? mats.wallWar :
-        biome === 'glitch' ? mats.wallGlitch :
-        mats.wallClassic;
-      wallMesh = new THREE.Mesh(wallGeo, wMat);
-      group.add(wallMesh);
-    }
+    // Spawn 2–3 hideable Tables in EVERY zone (avoiding walls/pool/stage)
+    const tableSpots =
+      zone === 'courtyard' || zone === 'stage'
+        ? [[5.5, 12], [18.5, 12], [12, 5.5], [12, 18.5]]
+        : [[3, 3], [15, 3], [9, 9], [21, 9], [3, 15], [15, 15], [9, 21], [21, 21]];
 
-    // Tables EVERYWHERE (2 to 4 tables per chunk, guaranteed walkable & hideable!)
-    const tables = [];
-    const tableSpecs = [];
-    const tableCount = 2 + Math.floor(rng() * 3); // 2-4 tables in every 16x16 chunk!
-    const candidateCells = [
-      [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5],
-      [0.5, 1.5], [1.5, 1.5], [2.5, 1.5], [3.5, 1.5],
-      [0.5, 2.5], [1.5, 2.5], [2.5, 2.5], [3.5, 2.5],
-      [0.5, 3.5], [1.5, 3.5], [2.5, 3.5], [3.5, 3.5]
-    ];
-
-    // Shuffle deterministically
-    for (let i = candidateCells.length - 1; i > 0; i--) {
+    for (let i = tableSpots.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
-      const tmp = candidateCells[i];
-      candidateCells[i] = candidateCells[j];
-      candidateCells[j] = tmp;
+      const tmp = tableSpots[i];
+      tableSpots[i] = tableSpots[j];
+      tableSpots[j] = tmp;
     }
 
-    for (let i = 0; i < candidateCells.length && tables.length < tableCount; i++) {
-      const lx = candidateCells[i][0] * CELL_SIZE;
-      const lz = candidateCells[i][1] * CELL_SIZE;
+    const wantTables = 3;
+    for (let i = 0; i < tableSpots.length && tables.length < wantTables; i++) {
+      const lx = tableSpots[i][0];
+      const lz = tableSpots[i][1];
       const wx = ox + lx;
       const wz = oz + lz;
-      const halfW = 1.25;
-      const halfD = 0.85;
-      const topY = 1.12; // Plenty of crouch clearance underneath!
-
-      // Check not overlapping any wall in this chunk
       let blocked = false;
       for (let w = 0; w < wallBoxes.length; w++) {
         const b = wallBoxes[w];
-        if (wx + halfW + 0.35 > b.minX && wx - halfW - 0.35 < b.maxX &&
-            wz + halfD + 0.35 > b.minZ && wz - halfD - 0.35 < b.maxZ) {
+        if (wx + 1.6 > b.minX && wx - 1.6 < b.maxX && wz + 1.2 > b.minZ && wz - 1.2 < b.maxZ) {
           blocked = true;
           break;
         }
       }
-      if (blocked) continue;
-
-      tables.push({ x: wx, z: wz, halfW, halfD, topY });
-
-      // Tabletop
-      tableSpecs.push({ x: lx, y: topY, z: lz, w: halfW * 2, h: 0.1, d: halfD * 2 });
-      // 4 thin corner legs
-      const legH = topY - 0.05;
-      const legY = legH / 2;
-      const oxLeg = halfW - 0.1;
-      const ozLeg = halfD - 0.1;
-      tableSpecs.push({ x: lx - oxLeg, y: legY, z: lz - ozLeg, w: 0.1, h: legH, d: 0.1 });
-      tableSpecs.push({ x: lx + oxLeg, y: legY, z: lz - ozLeg, w: 0.1, h: legH, d: 0.1 });
-      tableSpecs.push({ x: lx - oxLeg, y: legY, z: lz + ozLeg, w: 0.1, h: legH, d: 0.1 });
-      tableSpecs.push({ x: lx + oxLeg, y: legY, z: lz + ozLeg, w: 0.1, h: legH, d: 0.1 });
+      if (!blocked) {
+        addTableWithDetail(tables, tableSpecs, detailSpecs, lx, lz, wx, wz);
+      }
     }
 
+    // Build merged meshes
+    const wallGeo = mergeBoxes(wallSpecs);
+    if (wallGeo) {
+      group.add(new THREE.Mesh(wallGeo, zone === 'warzone' ? mats.sandbag : mats.wallIndoor));
+    }
     const tableGeo = mergeBoxes(tableSpecs);
-    let tableMesh = null;
-    if (tableGeo) {
-      tableMesh = new THREE.Mesh(tableGeo, mats.table);
-      group.add(tableMesh);
-    }
+    if (tableGeo) group.add(new THREE.Mesh(tableGeo, mats.table));
 
-    // Optional War Sandbags in war chunks (small low cover props)
-    let propGeo = null;
-    if (biome === 'war') {
-      const bagSpecs = [
-        { x: 2.5, y: 0.28, z: 13.5, w: 2.2, h: 0.55, d: 0.65 },
-        { x: 13.5, y: 0.28, z: 2.5, w: 0.65, h: 0.55, d: 2.2 }
-      ];
-      propGeo = mergeBoxes(bagSpecs);
-      if (propGeo) {
-        group.add(new THREE.Mesh(propGeo, mats.sandbag));
+    const detailGeo = mergeBoxes(detailSpecs);
+    if (detailGeo) group.add(new THREE.Mesh(detailGeo, mats.tableProp));
+
+    const lampGeo = mergeBoxes(lampSpecs);
+    if (lampGeo) group.add(new THREE.Mesh(lampGeo, mats.lampGlow));
+
+    const trunkGeo = mergeBoxes(treeTrunkSpecs);
+    if (trunkGeo) group.add(new THREE.Mesh(trunkGeo, mats.treeTrunk));
+
+    const leafGeo = mergeBoxes(treeLeafSpecs);
+    if (leafGeo) group.add(new THREE.Mesh(leafGeo, mats.treeLeaves));
+
+    // Optional Collectible (Energy Drink or Gold Relic)
+    let pickup = null;
+    if ((cx !== 0 || cz !== 0) && rng() < 0.65) {
+      const pid = key + '_p';
+      if (!collectedIds.has(pid)) {
+        const pKind = rng() < 0.45 ? 'speed' : 'gold';
+        const pMesh = new THREE.Mesh(
+          pKind === 'speed' ? sharedGeos.pickupBox : sharedGeos.pickupOct,
+          pKind === 'speed' ? mats.pickupSpeed : mats.pickupGold
+        );
+        const px = tables.length > 0 ? tables[0].x - ox : CHUNK_SIZE / 2;
+        const pz = tables.length > 0 ? tables[0].z - oz : CHUNK_SIZE / 2;
+        const py = tables.length > 0 ? 1.85 : 1.1;
+        pMesh.position.set(px, py, pz);
+        group.add(pMesh);
+        pickup = { id: pid, kind: pKind, x: ox + px, z: oz + pz, mesh: pMesh, baseY: py };
       }
     }
 
     scene.add(group);
     const chunkData = {
-      key, cx, cz, biome, group, wallGeo, tableGeo, propGeo, wallBoxes, tables
+      key, cx, cz, zone, group,
+      geos: [wallGeo, tableGeo, detailGeo, lampGeo, trunkGeo, leafGeo],
+      wallBoxes, tables, pickup
     };
     chunks.set(key, chunkData);
 
-    // Spawn chunk's absurd entities (pigs, dogs, war choppers, eagles, floating memes)
     if (window.BackroomsEntities) {
       window.BackroomsEntities.onChunkLoaded(chunkData, rng);
     }
@@ -321,13 +402,13 @@ window.BackroomsWorld = (function () {
       window.BackroomsEntities.onChunkUnloaded(key);
     }
     scene.remove(c.group);
-    if (c.wallGeo) c.wallGeo.dispose();
-    if (c.tableGeo) c.tableGeo.dispose();
-    if (c.propGeo) c.propGeo.dispose();
+    for (const g of c.geos) {
+      if (g) g.dispose();
+    }
     chunks.delete(key);
   }
 
-  function updateAround(px, pz) {
+  function updateAround(px, pz, timeSec) {
     const pcx = Math.floor(px / CHUNK_SIZE);
     const pcz = Math.floor(pz / CHUNK_SIZE);
 
@@ -338,26 +419,36 @@ window.BackroomsWorld = (function () {
         const cz = pcz + dz;
         const key = cx + ',' + cz;
         needed.add(key);
-        if (!chunks.has(key)) {
-          buildChunk(cx, cz);
-        }
+        if (!chunks.has(key)) buildChunk(cx, cz);
       }
     }
 
     for (const key of chunks.keys()) {
-      if (!needed.has(key)) {
-        removeChunk(key);
+      if (!needed.has(key)) removeChunk(key);
+    }
+
+    // Animate & check pickups
+    let picked = null;
+    for (const c of chunks.values()) {
+      if (c.pickup && !collectedIds.has(c.pickup.id)) {
+        const p = c.pickup;
+        p.mesh.rotation.y = timeSec * 2.5;
+        p.mesh.position.y = p.baseY + Math.sin(timeSec * 3.5) * 0.16;
+        if (Math.hypot(px - p.x, pz - p.z) < 1.75) {
+          collectedIds.add(p.id);
+          c.group.remove(p.mesh);
+          picked = p.kind;
+          c.pickup = null;
+        }
       }
     }
 
     const cur = chunks.get(pcx + ',' + pcz);
-    return cur ? cur.biome : 'classic';
+    return { zone: cur ? cur.zone : 'indoor', picked };
   }
 
   function clearAll() {
-    for (const key of Array.from(chunks.keys())) {
-      removeChunk(key);
-    }
+    for (const key of Array.from(chunks.keys())) removeChunk(key);
   }
 
   function getNearbyChunks(wx, wz) {
@@ -373,35 +464,33 @@ window.BackroomsWorld = (function () {
     return out;
   }
 
-  // Resolve circle-vs-AABB collision against walls (and tables only when NOT crouched!)
   function resolveCollision(x, z, radius, isCrouched) {
     const near = getNearbyChunks(x, z);
     let nx = x;
     let nz = z;
 
-    function pushOut(boxMinX, boxMaxX, boxMinZ, boxMaxZ) {
-      const closestX = Math.max(boxMinX, Math.min(nx, boxMaxX));
-      const closestZ = Math.max(boxMinZ, Math.min(nz, boxMaxZ));
-      const dx = nx - closestX;
-      const dz = nz - closestZ;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < radius * radius) {
-        if (distSq > 1e-6) {
-          const dist = Math.sqrt(distSq);
-          const overlap = radius - dist;
-          nx += (dx / dist) * overlap;
-          nz += (dz / dist) * overlap;
+    function pushOut(minX, maxX, minZ, maxZ) {
+      const cx = Math.max(minX, Math.min(nx, maxX));
+      const cz = Math.max(minZ, Math.min(nz, maxZ));
+      const dx = nx - cx;
+      const dz = nz - cz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < radius * radius) {
+        if (dSq > 1e-6) {
+          const d = Math.sqrt(dSq);
+          const ov = radius - d;
+          nx += (dx / d) * ov;
+          nz += (dz / d) * ov;
         } else {
-          // Center inside box: push out along shallowest axis
-          const leftPen = Math.abs(nx - boxMinX);
-          const rightPen = Math.abs(boxMaxX - nx);
-          const topPen = Math.abs(nz - boxMinZ);
-          const botPen = Math.abs(boxMaxZ - nz);
-          const m = Math.min(leftPen, rightPen, topPen, botPen);
-          if (m === leftPen) nx = boxMinX - radius;
-          else if (m === rightPen) nx = boxMaxX + radius;
-          else if (m === topPen) nz = boxMinZ - radius;
-          else nz = boxMaxZ + radius;
+          const lp = Math.abs(nx - minX);
+          const rp = Math.abs(maxX - nx);
+          const tp = Math.abs(nz - minZ);
+          const bp = Math.abs(maxZ - nz);
+          const m = Math.min(lp, rp, tp, bp);
+          if (m === lp) nx = minX - radius;
+          else if (m === rp) nx = maxX + radius;
+          else if (m === tp) nz = minZ - radius;
+          else nz = maxZ + radius;
         }
       }
     }
@@ -412,7 +501,6 @@ window.BackroomsWorld = (function () {
         const b = c.wallBoxes[w];
         pushOut(b.minX, b.maxX, b.minZ, b.maxZ);
       }
-      // When standing, tables act as solid obstacles; when crouched, you glide right under!
       if (!isCrouched) {
         for (let t = 0; t < c.tables.length; t++) {
           const tb = c.tables[t];
@@ -420,11 +508,9 @@ window.BackroomsWorld = (function () {
         }
       }
     }
-
     return { x: nx, z: nz };
   }
 
-  // Check if player is currently under a table (safe!) or right next to one (show hint!)
   function checkTableStatus(wx, wz, isCrouched) {
     const near = getNearbyChunks(wx, wz);
     let underTable = false;
@@ -439,12 +525,23 @@ window.BackroomsWorld = (function () {
         if (dx <= tb.halfW + 0.15 && dz <= tb.halfD + 0.15) {
           if (isCrouched) underTable = true;
           nearTable = true;
-        } else if (dx <= tb.halfW + 1.2 && dz <= tb.halfD + 1.2) {
+        } else if (dx <= tb.halfW + 1.4 && dz <= tb.halfD + 1.4) {
           nearTable = true;
         }
       }
     }
     return { underTable, nearTable };
+  }
+
+  function getNearbyTables(wx, wz) {
+    const near = getNearbyChunks(wx, wz);
+    const out = [];
+    for (let i = 0; i < near.length; i++) {
+      for (let t = 0; t < near[i].tables.length; t++) {
+        out.push(near[i].tables[t]);
+      }
+    }
+    return out;
   }
 
   return {
@@ -456,6 +553,7 @@ window.BackroomsWorld = (function () {
     updateAround,
     clearAll,
     resolveCollision,
-    checkTableStatus
+    checkTableStatus,
+    getNearbyTables
   };
 })();

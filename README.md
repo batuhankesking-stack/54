@@ -1,27 +1,16 @@
-# Backrooms Kaos Co-op 3D (2–4 Kişilik Mobil & PC)
+# 54KAÇIŞ (2–4 Kişilik 3D Mobil & PC Co-op)
 
-Amaçsız, sonsuz haritalı, gittikçe saçmalaşan mizahi 3D Backrooms kaçış oyunu!  
-Telefonlarda 60 FPS akıcı çalışacak şekilde tasarlanmıştır, **2 ila 4 kişi** aynı odada oynayabilir.
+Sonsuz haritalı, hem **iç mekan Backrooms** hem **dışarı (havuzlu avlu, cephe savaş meydanı, parti sahnesi)** bölgeleri olan, mizahi ve gerilimli 3D kaçış oyunu!
 
 ## Özellikler
-- **Sonsuz Prosedürel Harita:** Seviye sınırı yok; uzaklaştıkça koridorlar sonsuz şekilde üretilir ve kaos artar.
-- **Her Yerde Masalar (Saklanma Mekaniği):** `SAKLAN` (PC'de `C` / `Ctrl`) tuşuna basıp masaların altına girdiğinde canavarlar seni **göremez** ve yanından geçip gider!
-- **Fotoğraf Kovalayan Nextbotlar:** Yüklediğin görseller (`assets/chasers/chaser-1.jpg` ve lobi ekranından eklediğin fotolar) 3D olarak seni ve arkadaşlarını kovalar.
-- **Absürt & Mizahi Olaylar:** Dans eden disko domuzları 🐷, şarkı söyleyen köpekler 🐶, Amerika savaşı bölgeleri (helikopter & özgürlük kartalı 🦅), uçan peynirler 🧀 ve ördekler!
-- **Aydınlık Backrooms + Elektrik Kesintisi:** Oyun karanlık el feneri oyunu değildir, normalde aydınlıktır; arada bir ışıklar titreyip tamamen kesilir, sonra geri gelir ⚡.
-- **2–4 Kişilik Online Co-op:** Sunucu kurmadan **Oda Kodu** veya direkt **Link** paylaşarak arkadaşlarınla telefon/PC üzerinden oynayabilirsin.
+- **Sade & Pro Ana Menü:** İsim yaz → Oda Kur veya Odaya Katıl (2–4 kişi).
+- **Yatay Tam Ekran & Gelişmiş Mobil Kontroller:** Sol parmağın bastığı yerde çıkan dinamik joystick, sağ parmak pürüzsüz kamera, tek dokunuşla aç/kapa **KOŞ** ve **SAKLAN**.
+- **Mini-Radar & Işık Sütunları:** Takım arkadaşlarını asla kaybetme! Üst soldaki canlı radar arkadaşlarını, yakındaki masaları ve canavarı gösterir; dışarıda bile arkadaşlarının üzerinde ışık sütunu ve mesafe etiketi görünür.
+- **Masanın Altına Saklanma:** `SAKLAN` (PC'de `C`/`Ctrl`) ile masaların altına girersen canavarlar seni göremez (`❓ NEREYE GİTTİ?`).
+- **Arka Plan Müziği:** Gönderilen şarkı oyun boyunca sürekli döngüde çalar (`assets/audio/bg-music.mp3`).
+- **Toplanabilir Güçlendirmeler:** Masaların üstünde/avlularda beliren **⚡ Enerji İçeceği** (12sn turbo hız) ve **🏆 Altın Eser** (+100 puan) toplayarak skor kas.
 
-## GitHub'a Atıp Arkadaşlarınla Telefondan Nasıl Oynarsın?
-1. Bu `Backrooms-Kaos` klasörünün içindeki tüm dosyaları yeni bir GitHub reposuna yükle (`index.html` ana dizinde olacak şekilde).
-2. GitHub'da **Settings → Pages → Branch: `main` / `(root)`** seçip **Save** de.
-3. GitHub'ın verdiği `https://<kullanici-adin>.github.io/<repo-adi>/` linkini telefonundan aç.
-4. **"Oda Kur (Max 4)"** butonuna bas, **"Linki Kopyala"** ile linki arkadaşlarına WhatsApp/Discord'dan at.
-5. Arkadaşların linke tıklayıp **"Katıl"** dediğinde herkes aynı odaya girer! (2, 3 veya 4 kişi istediğin zaman **"Oyunu Başlat"** diyebilirsin.)
-
-## Yeni Kovalayan Görselleri Ekleme
-- **Oyun içinden:** Lobideki **"+ Foto Ekle"** butonuna basıp galeriden istediğin fotoğrafı seçebilirsin (arkadaşlarına otomatik gider!).
-- **Kalıcı olarak:** Görselleri `assets/chasers/` klasörüne atıp `assets/chasers/manifest.json` listesine eklemen yeterli.
-
-## Kontroller
-- **Mobil:** Sol parmak joystick ile yürü, sağ parmak ile etrafa bak, **SAKLAN** ile masanın altına gir, **KOŞ** ile depar at, **ZIPLA** ile zıpla.
-- **Bilgisayar:** `WASD` yürü, ekrana tıklayıp fare ile bak, `C` veya `Ctrl` ile masanın altına saklan, `Shift` koş, `Space` zıpla, `1-4` komik sesler.
+## GitHub Pages ile Arkadaşlarınla Oynama
+1. Bu klasörün içindeki tüm dosyaları (`index.html` ana dizinde) bir GitHub reposuna yükle.
+2. **Settings → Pages → `main` / `(root)`** seçip kaydet.
+3. Çıkan linki telefonundan aç, **"Oda Kur"** de ve **"Link Kopyala"** ile arkadaşlarına gönder (en fazla 4 kişi).

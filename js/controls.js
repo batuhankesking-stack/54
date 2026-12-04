@@ -1,4 +1,4 @@
-// Mobile-First Multi-Touch Joystick + Look + PC Fallback Controls
+// Pro Mobile Landscape Controls: Floating Dynamic Joystick + Smooth Swipe Look + Toggle Sprint/Crouch
 window.BackroomsControls = (function () {
   const state = {
     moveX: 0,
@@ -8,7 +8,7 @@ window.BackroomsControls = (function () {
     crouch: false,
     sprint: false,
     jumpPressed: false,
-    sensitivity: 1.2
+    sensitivity: 1.25
   };
 
   const keys = {};
@@ -28,16 +28,18 @@ window.BackroomsControls = (function () {
     sprintBtn = document.getElementById('btn-sprint');
     jumpBtn = document.getElementById('btn-jump');
 
-    // Touch Joystick (Left)
+    // Dynamic Floating Left Joystick (anchors directly under your thumb!)
     joyZone.addEventListener('touchstart', (e) => {
       e.preventDefault();
       window.BackroomsAudio.ensure();
       if (joyTouchId !== null) return;
       const t = e.changedTouches[0];
       joyTouchId = t.identifier;
-      const rect = joyBaseEl.getBoundingClientRect();
-      joyOrigin.x = rect.left + rect.width / 2;
-      joyOrigin.y = rect.top + rect.height / 2;
+      joyOrigin.x = t.clientX;
+      joyOrigin.y = t.clientY;
+      joyBaseEl.style.left = (t.clientX - 56) + 'px';
+      joyBaseEl.style.bottom = (window.innerHeight - t.clientY - 56) + 'px';
+      joyBaseEl.classList.add('active');
       updateJoy(t.clientX, t.clientY);
     }, { passive: false });
 
@@ -56,6 +58,9 @@ window.BackroomsControls = (function () {
           joyTouchId = null;
           state.moveX = 0;
           state.moveZ = 0;
+          joyBaseEl.classList.remove('active');
+          joyBaseEl.style.left = '';
+          joyBaseEl.style.bottom = '';
           joyStickEl.style.transform = 'translate(0px, 0px)';
         }
       }
@@ -63,7 +68,7 @@ window.BackroomsControls = (function () {
     joyZone.addEventListener('touchend', endJoy);
     joyZone.addEventListener('touchcancel', endJoy);
 
-    // Touch Look (Right)
+    // Smooth Right-Screen Touch Look
     lookZone.addEventListener('touchstart', (e) => {
       e.preventDefault();
       window.BackroomsAudio.ensure();
@@ -82,52 +87,47 @@ window.BackroomsControls = (function () {
           const dy = t.clientY - lookLast.y;
           lookLast.x = t.clientX;
           lookLast.y = t.clientY;
-          const sens = 0.0042 * state.sensitivity;
+          const sens = 0.0046 * state.sensitivity;
           state.yaw -= dx * sens;
-          state.pitch = Math.max(-1.25, Math.min(1.25, state.pitch - dy * sens));
+          state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch - dy * sens));
         }
       }
     }, { passive: false });
 
     const endLook = (e) => {
       for (const t of e.changedTouches) {
-        if (t.identifier === lookTouchId) {
-          lookTouchId = null;
-        }
+        if (t.identifier === lookTouchId) lookTouchId = null;
       }
     };
     lookZone.addEventListener('touchend', endLook);
     lookZone.addEventListener('touchcancel', endLook);
 
-    // Mobile Action Buttons
+    // Crouch / Hide Toggle (so right thumb remains free to look!)
     crouchBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       window.BackroomsAudio.ensure();
       toggleCrouch();
     });
 
-    sprintBtn.addEventListener('touchstart', (e) => {
-      e.preventDefault();
+    // Sprint Toggle (one tap to sprint while steering freely with right thumb!)
+    sprintBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      state.sprint = true;
-      sprintBtn.classList.add('active');
-    }, { passive: false });
-    const endSprint = (e) => {
-      e.preventDefault();
-      state.sprint = false;
-      sprintBtn.classList.remove('active');
-    };
-    sprintBtn.addEventListener('touchend', endSprint);
-    sprintBtn.addEventListener('touchcancel', endSprint);
-    sprintBtn.addEventListener('mousedown', () => { state.sprint = true; sprintBtn.classList.add('active'); });
-    sprintBtn.addEventListener('mouseup', () => { state.sprint = false; sprintBtn.classList.remove('active'); });
+      window.BackroomsAudio.ensure();
+      state.sprint = !state.sprint;
+      sprintBtn.classList.toggle('active', state.sprint);
+    });
 
+    // Jump
     jumpBtn.addEventListener('touchstart', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      window.BackroomsAudio.ensure();
       state.jumpPressed = true;
     }, { passive: false });
-    jumpBtn.addEventListener('click', () => { state.jumpPressed = true; });
+    jumpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.jumpPressed = true;
+    });
 
     // PC PointerLock & Mouse Look
     lookZone.addEventListener('click', () => {
@@ -141,7 +141,7 @@ window.BackroomsControls = (function () {
       if (document.pointerLockElement === canvasContainer) {
         const sens = 0.0022 * state.sensitivity;
         state.yaw -= e.movementX * sens;
-        state.pitch = Math.max(-1.25, Math.min(1.25, state.pitch - e.movementY * sens));
+        state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch - e.movementY * sens));
       }
     });
 
@@ -161,7 +161,7 @@ window.BackroomsControls = (function () {
   }
 
   function updateJoy(cx, cy) {
-    const maxR = 44;
+    const maxR = 46;
     let dx = cx - joyOrigin.x;
     let dy = cy - joyOrigin.y;
     const dist = Math.hypot(dx, dy);
@@ -170,18 +170,27 @@ window.BackroomsControls = (function () {
       dy = (dy / dist) * maxR;
     }
     joyStickEl.style.transform = `translate(${dx}px, ${dy}px)`;
-    state.moveX = dx / maxR;
-    state.moveZ = dy / maxR;
+    const nx = dx / maxR;
+    const ny = dy / maxR;
+    const mag = Math.hypot(nx, ny);
+    if (mag < 0.1) {
+      state.moveX = 0;
+      state.moveZ = 0;
+    } else {
+      state.moveX = nx;
+      state.moveZ = ny;
+    }
   }
 
   function toggleCrouch() {
     state.crouch = !state.crouch;
     crouchBtn.classList.toggle('active', state.crouch);
+    // Automatically disable sprint when hiding under a table
+    if (state.crouch && state.sprint) {
+      state.sprint = false;
+      sprintBtn.classList.remove('active');
+    }
     window.BackroomsAudio.playHideToggle(state.crouch);
-  }
-
-  function setSensitivity(v) {
-    state.sensitivity = v;
   }
 
   function sampleInput() {
@@ -212,7 +221,6 @@ window.BackroomsControls = (function () {
   return {
     init,
     toggleCrouch,
-    setSensitivity,
     sampleInput
   };
 })();

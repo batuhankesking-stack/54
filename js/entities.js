@@ -1,21 +1,22 @@
-// Absurd 3D Entities (Dancing Pigs, Singing Dogs, America War Chaos) & Nextbot Chasers
+// Clean, Detailed 3D Entities, Teammate Beacons & Nextbot Chasers for 54KAÇIŞ
 window.BackroomsEntities = (function () {
   let scene = null;
-  const chunkProps = new Map(); // chunkKey -> array of { mesh, kind, baseY, phase, extra }
-  const chasers = [];           // Nextbot chasers
-  const chaserCatalog = [];     // { name, src, tex, speed, taunt }
-  const remoteAvatars = new Map(); // peerId -> { group, body, head, labelSprite, bubbleSprite, bubbleTimer }
+  const chunkProps = new Map();
+  const chasers = [];
+  const chaserCatalog = [];
+  const remoteAvatars = new Map();
 
-  // Shared lightweight low-poly geometries & materials
   let shared = null;
+  const PLAYER_COLORS = [0x38e57c, 0x00d4ff, 0xff4fd8, 0xf5c43d];
+  const PLAYER_HEX_CSS = ['#38e57c', '#00d4ff', '#ff4fd8', '#f5c43d'];
 
   function initShared() {
     if (shared) return;
     shared = {
       box: new THREE.BoxGeometry(1, 1, 1),
-      sphere: new THREE.SphereGeometry(0.45, 8, 6),
-      cone: new THREE.ConeGeometry(0.8, 2.8, 8, 1, true),
-      plane: new THREE.PlaneGeometry(1.75, 2.15),
+      cone: new THREE.ConeGeometry(1.1, 3.6, 8, 1, true),
+      beaconGeo: new THREE.CylinderGeometry(0.16, 0.38, 20, 8, 1, true),
+      plane: new THREE.PlaneGeometry(1.75, 2.2),
       pigMat: new THREE.MeshLambertMaterial({ color: 0xff85b3 }),
       pigSnoutMat: new THREE.MeshLambertMaterial({ color: 0xff4d8d }),
       darkMat: new THREE.MeshLambertMaterial({ color: 0x1a1a1a }),
@@ -26,8 +27,6 @@ window.BackroomsEntities = (function () {
       eagleMat: new THREE.MeshLambertMaterial({ color: 0x5c3a21 }),
       whiteMat: new THREE.MeshLambertMaterial({ color: 0xffffff }),
       beakMat: new THREE.MeshLambertMaterial({ color: 0xfacc15 }),
-      duckMat: new THREE.MeshLambertMaterial({ color: 0xffe100 }),
-      cheeseMat: new THREE.MeshLambertMaterial({ color: 0xffb703 }),
       discoConeMat: new THREE.MeshBasicMaterial({
         color: 0xff00ff,
         transparent: true,
@@ -45,7 +44,7 @@ window.BackroomsEntities = (function () {
     };
   }
 
-  function makeLabelSprite(text, bgColor = 'rgba(0,0,0,0.72)', textColor = '#fff') {
+  function makeLabelSprite(text, bgColor = 'rgba(0,0,0,0.78)', textColor = '#fff', depthTest = true) {
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 64;
@@ -59,16 +58,42 @@ window.BackroomsEntities = (function () {
       ctx.fillRect(8, 8, 240, 48);
     }
     ctx.fillStyle = textColor;
-    ctx.font = 'bold 24px sans-serif';
+    ctx.font = 'bold 23px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text.slice(0, 18), 128, 33);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true });
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest });
     const sp = new THREE.Sprite(mat);
-    sp.scale.set(2.1, 0.52, 1);
+    sp.scale.set(2.2, 0.55, 1);
+    sp._canvas = c;
+    sp._ctx = ctx;
+    sp._tex = tex;
+    sp._bg = bgColor;
+    sp._fg = textColor;
     return sp;
+  }
+
+  function updateLabelText(sp, newText) {
+    if (!sp || !sp._ctx || sp._lastText === newText) return;
+    sp._lastText = newText;
+    const ctx = sp._ctx;
+    ctx.clearRect(0, 0, 256, 64);
+    ctx.fillStyle = sp._bg;
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(8, 8, 240, 48, 14);
+      ctx.fill();
+    } else {
+      ctx.fillRect(8, 8, 240, 48);
+    }
+    ctx.fillStyle = sp._fg;
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(newText.slice(0, 19), 128, 33);
+    sp._tex.needsUpdate = true;
   }
 
   function createDancingPig() {
@@ -88,28 +113,24 @@ window.BackroomsEntities = (function () {
     snout.position.set(0, 0.94, 1.04);
     g.add(snout);
 
-    // Sunglasses for comedic vibe
     const shades = new THREE.Mesh(shared.box, shared.darkMat);
     shades.scale.set(0.54, 0.14, 0.1);
     shades.position.set(0, 1.12, 0.99);
     g.add(shades);
 
-    // 4 legs
-    const legOffsets = [[-0.3, -0.4], [0.3, -0.4], [-0.3, 0.4], [0.3, 0.4]];
-    for (const [lx, lz] of legOffsets) {
+    for (const [lx, lz] of [[-0.3, -0.4], [0.3, -0.4], [-0.3, 0.4], [0.3, 0.4]]) {
       const leg = new THREE.Mesh(shared.box, shared.pigSnoutMat);
       leg.scale.set(0.2, 0.45, 0.2);
       leg.position.set(lx, 0.22, lz);
       g.add(leg);
     }
 
-    // Disco light cone overhead
     const cone = new THREE.Mesh(shared.cone, shared.discoConeMat);
-    cone.position.y = 2.1;
+    cone.position.y = 2.4;
     g.add(cone);
 
-    const lbl = makeLabelSprite('🐷 DANSÇI DOMUZ', 'rgba(255,0,160,0.75)', '#fff');
-    lbl.position.y = 2.05;
+    const lbl = makeLabelSprite('🐷 BREAKDANCE DOMUZ', 'rgba(200,0,140,0.8)', '#fff', true);
+    lbl.position.y = 2.1;
     g.add(lbl);
 
     return { group: g, head, cone };
@@ -141,8 +162,8 @@ window.BackroomsEntities = (function () {
     jaw.position.set(0, 0.82, 0.82);
     g.add(jaw);
 
-    const lbl = makeLabelSprite('🐶 ♪ LA LA LAAA ♫', 'rgba(30,90,220,0.8)', '#fff');
-    lbl.position.y = 1.88;
+    const lbl = makeLabelSprite('🐶 ♪ LA LA LAAA ♫', 'rgba(25,85,200,0.82)', '#fff', true);
+    lbl.position.y = 1.9;
     g.add(lbl);
 
     return { group: g, head, jaw };
@@ -151,22 +172,18 @@ window.BackroomsEntities = (function () {
   function createWarChopper() {
     const g = new THREE.Group();
     const hull = new THREE.Mesh(shared.box, shared.chopperMat);
-    hull.scale.set(1.2, 1.0, 2.8);
+    hull.scale.set(1.3, 1.1, 3.0);
     g.add(hull);
 
     const tail = new THREE.Mesh(shared.box, shared.chopperMat);
-    tail.scale.set(0.35, 0.35, 2.2);
-    tail.position.set(0, 0.2, -2.2);
+    tail.scale.set(0.35, 0.35, 2.4);
+    tail.position.set(0, 0.2, -2.3);
     g.add(tail);
 
     const rotor = new THREE.Mesh(shared.box, shared.bladeMat);
-    rotor.scale.set(4.5, 0.08, 0.25);
-    rotor.position.y = 0.65;
+    rotor.scale.set(4.8, 0.08, 0.28);
+    rotor.position.y = 0.7;
     g.add(rotor);
-
-    const lbl = makeLabelSprite('🚁 FREEDOM CHOPPER', 'rgba(180,30,30,0.82)', '#fff');
-    lbl.position.y = 1.4;
-    g.add(lbl);
 
     return { group: g, rotor };
   }
@@ -188,7 +205,7 @@ window.BackroomsEntities = (function () {
     g.add(beak);
 
     const wingL = new THREE.Mesh(shared.box, shared.eagleMat);
-    wingL.scale.set(1.3, 0.09, 0.55);
+    wingL.scale.set(1.35, 0.09, 0.55);
     wingL.position.set(-0.9, 0.1, 0);
     g.add(wingL);
 
@@ -196,37 +213,7 @@ window.BackroomsEntities = (function () {
     wingR.position.x = 0.9;
     g.add(wingR);
 
-    const lbl = makeLabelSprite('🦅 AMERİKA KARTALI!', 'rgba(15,60,160,0.82)', '#fff');
-    lbl.position.y = 0.95;
-    g.add(lbl);
-
     return { group: g, wingL, wingR };
-  }
-
-  function createAbsurdProp(kind) {
-    const g = new THREE.Group();
-    if (kind === 'duck') {
-      const body = new THREE.Mesh(shared.box, shared.duckMat);
-      body.scale.set(0.9, 0.7, 1.1);
-      g.add(body);
-      const head = new THREE.Mesh(shared.box, shared.duckMat);
-      head.scale.set(0.5, 0.5, 0.5);
-      head.position.set(0, 0.55, 0.35);
-      g.add(head);
-      const beak = new THREE.Mesh(shared.box, shared.pigSnoutMat);
-      beak.scale.set(0.32, 0.14, 0.3);
-      beak.position.set(0, 0.45, 0.72);
-      g.add(beak);
-    } else {
-      // Giant floating meme cheese wedge / cube
-      const cheese = new THREE.Mesh(shared.box, shared.cheeseMat);
-      cheese.scale.set(1.25, 0.85, 1.25);
-      g.add(cheese);
-      const lbl = makeLabelSprite('🧀 UÇAN PEYNİR', 'rgba(180,120,0,0.78)', '#fff');
-      lbl.position.y = 1.1;
-      g.add(lbl);
-    }
-    return { group: g };
   }
 
   function init(threeScene) {
@@ -234,7 +221,7 @@ window.BackroomsEntities = (function () {
     initShared();
   }
 
-  function registerChaserImage(name, srcOrDataUrl, speed = 5.5, taunt = 'KAÇ!') {
+  function registerChaserImage(name, srcOrDataUrl, speed = 5.4, taunt = 'KAÇ!') {
     return new Promise((resolve) => {
       const loader = new THREE.TextureLoader();
       loader.load(
@@ -250,7 +237,7 @@ window.BackroomsEntities = (function () {
           const item = {
             name,
             src: srcOrDataUrl,
-            tex: window.BackroomsTextures.makeFallbackChaserTexture(),
+            tex: window.BackroomsTextures.fallbackChaser(),
             speed,
             taunt
           };
@@ -261,25 +248,19 @@ window.BackroomsEntities = (function () {
     });
   }
 
-  function getCatalog() {
-    return chaserCatalog;
-  }
-
   function clearChasers() {
-    for (const c of chasers) {
-      scene.remove(c.group);
-    }
+    for (const c of chasers) scene.remove(c.group);
     chasers.length = 0;
   }
 
-  function spawnChasers(count = 3, centerX = 8, centerZ = 8) {
+  function spawnChasers(count = 2, centerX = 12, centerZ = 12) {
     clearChasers();
     if (chaserCatalog.length === 0) {
       chaserCatalog.push({
-        name: 'Nextbot',
-        src: '',
-        tex: window.BackroomsTextures.makeFallbackChaserTexture(),
-        speed: 5.5,
+        name: 'Takipçi',
+        src: 'assets/chasers/chaser-1.jpg',
+        tex: window.BackroomsTextures.fallbackChaser(),
+        speed: 5.4,
         taunt: 'PEŞİNDEYİM!'
       });
     }
@@ -302,12 +283,12 @@ window.BackroomsEntities = (function () {
       shadow.position.y = 0.03;
       g.add(shadow);
 
-      const statusLabel = makeLabelSprite(`😈 ${cat.name}`, 'rgba(200,20,20,0.82)', '#fff');
+      const statusLabel = makeLabelSprite('👀 PEŞİNDE!', 'rgba(185,28,28,0.85)', '#fff', true);
       statusLabel.position.y = 2.65;
       g.add(statusLabel);
 
-      const angle = (i / Math.max(1, count)) * Math.PI * 2 + 0.7;
-      const dist = 26 + i * 7;
+      const angle = (i / Math.max(1, count)) * Math.PI * 2 + 0.9;
+      const dist = 30 + i * 10;
       const sx = centerX + Math.cos(angle) * dist;
       const sz = centerZ + Math.sin(angle) * dist;
       g.position.set(sx, 0, sz);
@@ -315,7 +296,6 @@ window.BackroomsEntities = (function () {
 
       chasers.push({
         id: i,
-        catalogIndex: i % chaserCatalog.length,
         name: cat.name,
         src: cat.src,
         group: g,
@@ -325,112 +305,70 @@ window.BackroomsEntities = (function () {
         z: sz,
         vx: 0,
         vz: 0,
-        speed: cat.speed + (i % 2) * 0.45,
-        state: 'CHASE', // CHASE | CONFUSED
+        speed: cat.speed + i * 0.4,
+        state: 'CHASE',
         wanderAngle: angle,
         wanderTimer: 0
       });
     }
   }
 
-  function refreshChaserAppearances() {
-    for (let i = 0; i < chasers.length; i++) {
-      const c = chasers[i];
-      const cat = chaserCatalog[i % chaserCatalog.length];
-      if (!cat) continue;
-      c.catalogIndex = i % chaserCatalog.length;
-      c.name = cat.name;
-      c.src = cat.src;
-      c.card.material.map = cat.tex;
-      c.card.material.needsUpdate = true;
-    }
-  }
-
+  // Clean landmark spawning: Only Stage chunks have Pigs/Dogs; Warzone has Chopper/Eagle!
   function onChunkLoaded(chunk, rng) {
     const list = [];
     const ox = chunk.cx * window.BackroomsWorld.CHUNK_SIZE;
     const oz = chunk.cz * window.BackroomsWorld.CHUNK_SIZE;
-    const biome = chunk.biome;
+    const mid = window.BackroomsWorld.CHUNK_SIZE / 2;
 
-    // Guaranteed early comedy in spawn/adjacent chunks + biome entities everywhere
-    if (biome === 'disco' || (chunk.cx === 0 && chunk.cz === 0)) {
-      const count = biome === 'disco' ? (1 + (rng() > 0.45 ? 1 : 0)) : 1;
-      for (let i = 0; i < count; i++) {
-        const pig = createDancingPig();
-        const px = ox + 3 + rng() * 10;
-        const pz = oz + 3 + rng() * 10;
-        pig.group.position.set(px, 0, pz);
-        scene.add(pig.group);
-        list.push({
-          kind: 'pig',
-          group: pig.group,
-          head: pig.head,
-          cone: pig.cone,
-          baseX: px,
-          baseZ: pz,
-          phase: rng() * Math.PI * 2
-        });
-      }
-    }
+    if (chunk.zone === 'stage') {
+      const pig = createDancingPig();
+      pig.group.position.set(ox + mid - 1.4, 0.65, oz + mid);
+      scene.add(pig.group);
+      list.push({
+        kind: 'pig',
+        group: pig.group,
+        head: pig.head,
+        cone: pig.cone,
+        baseX: ox + mid - 1.4,
+        baseZ: oz + mid,
+        phase: rng() * Math.PI * 2
+      });
 
-    if (biome === 'choir' || (chunk.cx === 1 && chunk.cz === 0)) {
-      const count = biome === 'choir' ? 2 : 1;
-      for (let i = 0; i < count; i++) {
-        const dog = createSingingDog();
-        const dx = ox + 3 + rng() * 10;
-        const dz = oz + 3 + rng() * 10;
-        dog.group.position.set(dx, 0, dz);
-        scene.add(dog.group);
-        list.push({
-          kind: 'dog',
-          group: dog.group,
-          head: dog.head,
-          jaw: dog.jaw,
-          baseX: dx,
-          baseZ: dz,
-          phase: rng() * Math.PI * 2
-        });
-      }
-    }
-
-    if (biome === 'war') {
+      const dog = createSingingDog();
+      dog.group.position.set(ox + mid + 1.5, 0.65, oz + mid);
+      scene.add(dog.group);
+      list.push({
+        kind: 'dog',
+        group: dog.group,
+        head: dog.head,
+        jaw: dog.jaw,
+        baseX: ox + mid + 1.5,
+        baseZ: oz + mid,
+        phase: rng() * Math.PI * 2
+      });
+    } else if (chunk.zone === 'warzone') {
       const chopper = createWarChopper();
-      chopper.group.position.set(ox + 8, 4.3, oz + 8);
+      chopper.group.position.set(ox + mid, 8.5, oz + mid);
       scene.add(chopper.group);
       list.push({
         kind: 'chopper',
         group: chopper.group,
         rotor: chopper.rotor,
-        baseX: ox + 8,
-        baseZ: oz + 8,
+        baseX: ox + mid,
+        baseZ: oz + mid,
         phase: rng() * Math.PI * 2
       });
 
       const eagle = createFreedomEagle();
-      eagle.group.position.set(ox + 6, 2.7, oz + 6);
+      eagle.group.position.set(ox + mid, 5.2, oz + mid);
       scene.add(eagle.group);
       list.push({
         kind: 'eagle',
         group: eagle.group,
         wingL: eagle.wingL,
         wingR: eagle.wingR,
-        baseX: ox + 8,
-        baseZ: oz + 8,
-        phase: rng() * Math.PI * 2
-      });
-    }
-
-    if (biome === 'glitch') {
-      const prop = createAbsurdProp(rng() > 0.5 ? 'duck' : 'cheese');
-      const gx = ox + 8;
-      const gz = oz + 8;
-      prop.group.position.set(gx, 1.8, gz);
-      scene.add(prop.group);
-      list.push({
-        kind: 'glitchProp',
-        group: prop.group,
-        baseX: gx,
-        baseZ: gz,
+        baseX: ox + mid,
+        baseZ: oz + mid,
         phase: rng() * Math.PI * 2
       });
     }
@@ -441,9 +379,7 @@ window.BackroomsEntities = (function () {
   function onChunkUnloaded(chunkKey) {
     const list = chunkProps.get(chunkKey);
     if (!list) return;
-    for (const item of list) {
-      scene.remove(item.group);
-    }
+    for (const item of list) scene.remove(item.group);
     chunkProps.delete(chunkKey);
   }
 
@@ -455,50 +391,42 @@ window.BackroomsEntities = (function () {
       for (const item of list) {
         const t = timeSec + item.phase;
         if (item.kind === 'pig') {
-          item.group.rotation.y = t * 4.5;
-          item.group.position.y = Math.abs(Math.sin(t * 7)) * 0.55;
-          item.head.rotation.z = Math.sin(t * 10) * 0.28;
-          const hue = (t * 0.6) % 1;
-          item.cone.material.color.setHSL(hue, 1, 0.55);
+          item.group.rotation.y = t * 4.2;
+          item.group.position.y = 0.65 + Math.abs(Math.sin(t * 7)) * 0.48;
+          item.head.rotation.z = Math.sin(t * 10) * 0.26;
+          item.cone.material.color.setHSL((t * 0.55) % 1, 1, 0.55);
           const d = Math.hypot(item.baseX - px, item.baseZ - pz);
           if (d < nearestPigDist) nearestPigDist = d;
         } else if (item.kind === 'dog') {
-          item.group.rotation.y = Math.sin(t * 1.6) * 0.5;
+          item.group.rotation.y = Math.sin(t * 1.5) * 0.45;
           item.jaw.position.y = 0.82 - Math.abs(Math.sin(t * 11)) * 0.14;
-          item.head.rotation.x = -0.15 - Math.abs(Math.sin(t * 5)) * 0.2;
+          item.head.rotation.x = -0.15 - Math.abs(Math.sin(t * 5)) * 0.18;
           const d = Math.hypot(item.baseX - px, item.baseZ - pz);
           if (d < nearestDogDist) nearestDogDist = d;
         } else if (item.kind === 'chopper') {
           item.rotor.rotation.y = t * 18;
-          item.group.position.x = item.baseX + Math.cos(t * 0.9) * 5.2;
-          item.group.position.z = item.baseZ + Math.sin(t * 0.9) * 5.2;
-          item.group.rotation.y = -t * 0.9;
+          item.group.position.x = item.baseX + Math.cos(t * 0.75) * 8.5;
+          item.group.position.z = item.baseZ + Math.sin(t * 0.75) * 8.5;
+          item.group.rotation.y = -t * 0.75;
         } else if (item.kind === 'eagle') {
-          item.group.position.x = item.baseX + Math.sin(t * 1.4) * 5.5;
-          item.group.position.z = item.baseZ + Math.cos(t * 1.4) * 5.5;
-          item.group.position.y = 2.6 + Math.sin(t * 3) * 0.4;
-          item.group.rotation.y = t * 1.4;
-          const flap = Math.sin(t * 12) * 0.5;
+          item.group.position.x = item.baseX + Math.sin(t * 1.2) * 7.5;
+          item.group.position.z = item.baseZ + Math.cos(t * 1.2) * 7.5;
+          item.group.position.y = 5.2 + Math.sin(t * 2.8) * 0.55;
+          item.group.rotation.y = t * 1.2;
+          const flap = Math.sin(t * 11) * 0.48;
           item.wingL.rotation.z = flap;
           item.wingR.rotation.z = -flap;
-        } else if (item.kind === 'glitchProp') {
-          item.group.rotation.y = t * 2.5;
-          item.group.rotation.x = Math.sin(t * 1.7) * 0.35;
-          item.group.position.y = 1.7 + Math.sin(t * 3.2) * 0.45;
         }
       }
     }
-
     return { nearestPigDist, nearestDogDist };
   }
 
-  // Host AI update: chases nearest VISIBLE (non-hidden) player; confused when players hide under tables!
-  function updateChasersHost(dt, timeSec, playersList, chaosBoost) {
+  function updateChasersHost(dt, timeSec, playersList, speedBoost) {
     let nearestToLocal = 999;
     const localPlayer = playersList[0];
 
     for (const c of chasers) {
-      // Find closest visible (not hidden under a table) player
       let target = null;
       let bestDist = 999;
       for (const p of playersList) {
@@ -510,7 +438,7 @@ window.BackroomsEntities = (function () {
         }
       }
 
-      // Keep chasers relevant in an endless map: if way too far (>48m) from all players, reposition ahead!
+      // Reposition if left far behind (>58m from all players)
       let minAnyDist = 999;
       let anchor = localPlayer;
       for (const p of playersList) {
@@ -520,38 +448,36 @@ window.BackroomsEntities = (function () {
           anchor = p;
         }
       }
-      if (minAnyDist > 48 && anchor) {
+      if (minAnyDist > 58 && anchor) {
         const ang = Math.random() * Math.PI * 2;
-        c.x = anchor.x + Math.cos(ang) * 26;
-        c.z = anchor.z + Math.sin(ang) * 26;
+        c.x = anchor.x + Math.cos(ang) * 32;
+        c.z = anchor.z + Math.sin(ang) * 32;
       }
 
       if (target) {
-        if (c.state !== 'CHASE') {
-          c.state = 'CHASE';
-        }
+        c.state = 'CHASE';
+        updateLabelText(c.statusLabel, '👀 PEŞİNDE!');
         const dx = target.x - c.x;
         const dz = target.z - c.z;
         const len = Math.hypot(dx, dz) || 1;
-        const spd = c.speed + Math.min(2.2, chaosBoost * 1.4);
+        const spd = c.speed + speedBoost;
         c.vx = (dx / len) * spd;
         c.vz = (dz / len) * spd;
       } else {
-        // ALL players are hidden under tables (or invulnerable)! Monster CANNOT see them!
         c.state = 'CONFUSED';
+        updateLabelText(c.statusLabel, '❓ NEREYE GİTTİ?');
         c.wanderTimer -= dt;
         if (c.wanderTimer <= 0) {
-          c.wanderTimer = 1.4 + Math.random() * 1.8;
-          c.wanderAngle += (Math.random() - 0.5) * 2.8;
+          c.wanderTimer = 1.6 + Math.random() * 1.8;
+          c.wanderAngle += (Math.random() - 0.5) * 2.5;
         }
-        const wanderSpd = c.speed * 0.55;
-        c.vx = Math.cos(c.wanderAngle) * wanderSpd;
-        c.vz = Math.sin(c.wanderAngle) * wanderSpd;
+        const wspd = c.speed * 0.55;
+        c.vx = Math.cos(c.wanderAngle) * wspd;
+        c.vz = Math.sin(c.wanderAngle) * wspd;
       }
 
       const nextX = c.x + c.vx * dt;
       const nextZ = c.z + c.vz * dt;
-      // Chasers glide around walls (crouched=true so tables don't block them, they walk past tables!)
       const res = window.BackroomsWorld.resolveCollision(nextX, nextZ, 0.52, true);
       if (Math.hypot(res.x - nextX, res.z - nextZ) > 0.05 && c.state === 'CONFUSED') {
         c.wanderAngle += Math.PI * 0.7;
@@ -560,10 +486,9 @@ window.BackroomsEntities = (function () {
       c.z = res.z;
 
       c.group.position.set(c.x, 0, c.z);
-      // Funny jitter bounce while chasing
-      c.card.position.y = 1.25 + Math.abs(Math.sin(timeSec * 12 + c.id)) * 0.14;
+      c.card.position.y = 1.25 + Math.abs(Math.sin(timeSec * 12 + c.id)) * 0.12;
       c.card.lookAt(localPlayer.x, 1.25, localPlayer.z);
-      c.statusLabel.visible = (c.state === 'CONFUSED' || bestDist < 18);
+      c.statusLabel.visible = (c.state === 'CONFUSED' || bestDist < 22);
 
       const dLocal = Math.hypot(localPlayer.x - c.x, localPlayer.z - c.z);
       if (dLocal < nearestToLocal) nearestToLocal = dLocal;
@@ -572,7 +497,6 @@ window.BackroomsEntities = (function () {
     return nearestToLocal;
   }
 
-  // Guest visual sync for chasers driven by Host
   function applyRemoteChasers(remoteList, localX, localZ, timeSec) {
     let nearest = 999;
     for (let i = 0; i < remoteList.length && i < chasers.length; i++) {
@@ -581,8 +505,9 @@ window.BackroomsEntities = (function () {
       c.x += (r.x - c.x) * 0.45;
       c.z += (r.z - c.z) * 0.45;
       c.state = r.s === 1 ? 'CONFUSED' : 'CHASE';
+      updateLabelText(c.statusLabel, c.state === 'CONFUSED' ? '❓ NEREYE GİTTİ?' : '👀 PEŞİNDE!');
       c.group.position.set(c.x, 0, c.z);
-      c.card.position.y = 1.25 + Math.abs(Math.sin(timeSec * 12 + c.id)) * 0.14;
+      c.card.position.y = 1.25 + Math.abs(Math.sin(timeSec * 12 + c.id)) * 0.12;
       c.card.lookAt(localX, 1.25, localZ);
       const d = Math.hypot(localX - c.x, localZ - c.z);
       if (d < nearest) nearest = d;
@@ -611,17 +536,20 @@ window.BackroomsEntities = (function () {
     return { chaser: best, dist: bestD };
   }
 
-  // Remote Co-op Players (up to 3 partners = 4 players total!)
-  const PLAYER_COLORS = [0x38e57c, 0x00d4ff, 0xff4fd8, 0xf5d142];
+  function getChaserPositions() {
+    return chasers.map((c) => ({ x: c.x, z: c.z, state: c.state }));
+  }
 
+  // Remote Teammates with tall Light Beacon Beam + Live Distance Label!
   function upsertRemotePlayer(peerId, data, colorIdx = 1) {
     let av = remoteAvatars.get(peerId);
     if (!av) {
       const g = new THREE.Group();
       const col = PLAYER_COLORS[colorIdx % PLAYER_COLORS.length];
       const bodyMat = new THREE.MeshLambertMaterial({ color: col });
+
       const body = new THREE.Mesh(shared.box, bodyMat);
-      body.scale.set(0.65, 1.05, 0.48);
+      body.scale.set(0.68, 1.05, 0.48);
       body.position.y = 0.72;
       g.add(body);
 
@@ -635,23 +563,35 @@ window.BackroomsEntities = (function () {
       visor.position.set(0, 1.54, -0.24);
       g.add(visor);
 
-      const lbl = makeLabelSprite(data.name || 'Kanka', 'rgba(0,0,0,0.72)', '#fff');
-      lbl.position.y = 2.15;
+      // Tall beacon beam so friends NEVER lose each other!
+      const beaconMat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const beacon = new THREE.Mesh(shared.beaconGeo, beaconMat);
+      beacon.position.y = 10;
+      g.add(beacon);
+
+      // Always visible name + distance sprite
+      const lbl = makeLabelSprite(data.name || 'Kanka', 'rgba(0,0,0,0.75)', PLAYER_HEX_CSS[colorIdx % PLAYER_HEX_CSS.length], false);
+      lbl.position.y = 2.45;
       g.add(lbl);
 
       scene.add(g);
       av = {
+        id: peerId,
         group: g,
-        body,
-        head,
-        visor,
         lbl,
-        tx: data.x || 0,
-        tz: data.z || 0,
+        tx: data.x || 12,
+        tz: data.z || 12,
         tyaw: data.yaw || 0,
         crouch: !!data.crouch,
         hidden: !!data.hidden,
-        name: data.name || 'Kanka'
+        name: data.name || 'Kanka',
+        colorCss: PLAYER_HEX_CSS[colorIdx % PLAYER_HEX_CSS.length]
       };
       remoteAvatars.set(peerId, av);
     }
@@ -661,6 +601,7 @@ window.BackroomsEntities = (function () {
     av.tyaw = data.yaw;
     av.crouch = !!data.crouch;
     av.hidden = !!data.hidden;
+    av.name = data.name || av.name;
   }
 
   function removeRemotePlayer(peerId) {
@@ -670,30 +611,34 @@ window.BackroomsEntities = (function () {
     remoteAvatars.delete(peerId);
   }
 
-  function clearRemotePlayers() {
-    for (const id of Array.from(remoteAvatars.keys())) {
-      removeRemotePlayer(id);
-    }
-  }
-
-  function updateRemotePlayersVisual(dt) {
+  function updateRemotePlayersVisual(dt, localX, localZ) {
     const lerp = Math.min(1, dt * 14);
+    const list = [];
     for (const av of remoteAvatars.values()) {
       av.group.position.x += (av.tx - av.group.position.x) * lerp;
       av.group.position.z += (av.tz - av.group.position.z) * lerp;
       av.group.rotation.y = av.tyaw;
-      // Visually duck under tables!
       const targetScaleY = av.crouch ? 0.52 : 1.0;
       av.group.scale.y += (targetScaleY - av.group.scale.y) * lerp;
+
+      const dist = Math.round(Math.hypot(av.tx - localX, av.tz - localZ));
+      updateLabelText(av.lbl, `${av.name} (${dist}m)`);
+      list.push({
+        name: av.name,
+        x: av.tx,
+        z: av.tz,
+        dist,
+        colorCss: av.colorCss,
+        hidden: av.hidden
+      });
     }
+    return list;
   }
 
   return {
     init,
     registerChaserImage,
-    getCatalog,
     spawnChasers,
-    refreshChaserAppearances,
     onChunkLoaded,
     onChunkUnloaded,
     updateProps,
@@ -701,9 +646,9 @@ window.BackroomsEntities = (function () {
     applyRemoteChasers,
     serializeChasers,
     getNearestChaserTo,
+    getChaserPositions,
     upsertRemotePlayer,
     removeRemotePlayer,
-    clearRemotePlayers,
     updateRemotePlayersVisual
   };
 })();

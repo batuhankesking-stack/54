@@ -1,574 +1,461 @@
-// 3D Granny Mansion Renderer, 3D Granny Model, Traps, Items, and 3-Floor Physics
-window.GrannyWorld = class GrannyWorld {
-  constructor(scene, map, quality = "medium") {
-    this.scene = scene;
-    this.map = map;
-    this.quality = quality;
-    this.tex = this._createTextures();
-    this.flickerLights = [];
-    this.itemMeshes = new Map();
-    this.trapMeshes = new Map();
-    this.hideDoors = new Map();
+// Infinite Procedural Backrooms Chunk Engine (Mobile 60 FPS Optimized)
+window.BackroomsWorld = (function () {
+  const CHUNK_SIZE = 16;
+  const CELL_SIZE = 4;
+  const WALL_H = 3.8;
+  const ACTIVE_RADIUS = 2; // 5x5 = 25 active chunks
 
-    this.frontDoorPanel = null;
-    this.plankMeshes = [];
-    this.wireMesh = null;
-    this.padlockMesh = null;
-    this.cageGateMesh = null;
-    this.doorState = { planks: true, wire: true, padlock: true, master: true };
-    this.doorOpenAnim = 0;
+  let scene = null;
+  let worldSeed = 1337;
+  const chunks = new Map(); // key "cx,cz" -> chunkData
 
-    this._buildArchitecture();
+  // Shared materials
+  let mats = null;
+  let sharedGeos = null;
+
+  function hash2D(seed, x, z) {
+    let h = seed ^ Math.imul(x, 374761393) ^ Math.imul(z, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (h ^ (h >>> 16)) >>> 0;
   }
 
-  _makeTex(w, h, fn, rx = 1, ry = 1) {
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    fn(c.getContext("2d"), w, h);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(rx, ry);
-    return t;
-  }
-
-  _createTextures() {
-    const wood = this._makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = "#362318";
-      ctx.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) {
-        ctx.fillStyle = y % 64 === 0 ? "#2d1d13" : "#402a1d";
-        ctx.fillRect(0, y, w, 30);
-        ctx.fillStyle = "#160e08";
-        ctx.fillRect(0, y + 30, w, 2);
-      }
-    }, 6, 6);
-
-    const wall = this._makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = "#38342b";
-      ctx.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 32) {
-        ctx.fillStyle = x % 64 === 0 ? "#2c2821" : "#403b31";
-        ctx.fillRect(x, 0, 26, h);
-      }
-      for (let i = 0; i < 30; i++) {
-        ctx.fillStyle = "rgba(18, 10, 8, 0.25)";
-        ctx.beginPath();
-        ctx.arc((i * 71) % w, (i * 93) % h, 10 + (i % 16), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = "#1e1612";
-      ctx.fillRect(0, h - 38, w, 38);
-    }, 2, 1);
-
-    const brick = this._makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = "#241918";
-      ctx.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 24) {
-        const off = (y / 24) % 2 ? 24 : 0;
-        for (let x = -24; x < w; x += 48) {
-          ctx.fillStyle = (x + y) % 3 === 0 ? "#35211f" : "#2c1b19";
-          ctx.fillRect(x + off + 2, y + 2, 44, 20);
-        }
-      }
-    }, 3, 2);
-
-    const stone = this._makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = "#25262a";
-      ctx.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 32) {
-        for (let x = 0; x < w; x += 32) {
-          ctx.fillStyle = (x + y) % 64 === 0 ? "#34363c" : "#2b2c31";
-          ctx.fillRect(x + 2, y + 2, 28, 28);
-        }
-      }
-    }, 4, 4);
-
-    const grass = this._makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = "#122113";
-      ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 250; i++) {
-        ctx.fillStyle = i % 2 ? "#1a301b" : "#0b150c";
-        ctx.fillRect((i * 47) % w, (i * 83) % h, 4, 7);
-      }
-    }, 10, 10);
-
-    const grannyFace = this._makeTex(256, 256, (ctx, w, h) => {
-      // Pale corpse skin + wrinkles
-      ctx.fillStyle = "#c8beb4";
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = "rgba(60, 48, 42, 0.4)";
-      ctx.lineWidth = 3;
-      for (let y = 30; y < 90; y += 14) {
-        ctx.beginPath();
-        ctx.moveTo(45, y);
-        ctx.quadraticCurveTo(128, y + 6, 211, y);
-        ctx.stroke();
-      }
-      // Sunken eye sockets
-      ctx.fillStyle = "#140c0c";
-      ctx.beginPath(); ctx.ellipse(82, 108, 26, 20, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(174, 108, 26, 20, 0, 0, Math.PI * 2); ctx.fill();
-      // Glowing white eerie eyes
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.arc(82, 108, 7, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(174, 108, 7, 0, Math.PI * 2); ctx.fill();
-      // Creepy wide dark mouth with teeth
-      ctx.fillStyle = "#180404";
-      ctx.beginPath(); ctx.ellipse(128, 192, 48, 28, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#d6cbb5";
-      for (let tx = 92; tx <= 160; tx += 14) {
-        ctx.fillRect(tx, 168, 8, 12);
-        ctx.fillRect(tx + 2, 204, 8, 10);
-      }
-    });
-
-    const grannyDress = this._makeTex(256, 256, (ctx, w, h) => {
-      ctx.fillStyle = "#4b4642";
-      ctx.fillRect(0, 0, w, h);
-      // Blood splatters!
-      ctx.fillStyle = "#6e0d0d";
-      for (let i = 0; i < 18; i++) {
-        ctx.beginPath();
-        ctx.arc((i * 59) % w, (i * 87) % h, 8 + (i % 16), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
-
-    return {
-      wood: new THREE.MeshStandardMaterial({ map: wood, roughness: 0.85 }),
-      wall: new THREE.MeshStandardMaterial({ map: wall, roughness: 0.9 }),
-      brick: new THREE.MeshStandardMaterial({ map: brick, roughness: 0.92 }),
-      stone: new THREE.MeshStandardMaterial({ map: stone, roughness: 0.9 }),
-      grass: new THREE.MeshStandardMaterial({ map: grass, roughness: 1.0 }),
-      fence: new THREE.MeshStandardMaterial({ color: 0x1b1b20, roughness: 0.7, metalness: 0.4 }),
-      wood_dark: new THREE.MeshStandardMaterial({ color: 0x26170e, roughness: 0.85 }),
-      roof: new THREE.MeshStandardMaterial({ color: 0x110e14, roughness: 0.95 }),
-      grannyFace: new THREE.MeshStandardMaterial({ map: grannyFace, roughness: 0.65 }),
-      grannyDress: new THREE.MeshStandardMaterial({ map: grannyDress, roughness: 0.85 }),
+  function makeRng(seedNum) {
+    let a = seedNum >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
 
-  _buildArchitecture() {
-    for (const f of this.map.floors) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(f.w, 0.14, f.d),
-        this.tex[f.tex] || this.tex.wood
-      );
-      m.position.set(f.x, f.y - 0.07, f.z);
-      m.receiveShadow = true;
-      this.scene.add(m);
-    }
+  // Merge an array of { x, y, z, w, h, d } boxes into 1 BufferGeometry (huge mobile FPS boost)
+  function mergeBoxes(specs) {
+    const count = specs.length;
+    if (count === 0) return null;
+    const base = new THREE.BoxGeometry(1, 1, 1);
+    const bPos = base.attributes.position.array;
+    const bNorm = base.attributes.normal.array;
+    const bUv = base.attributes.uv.array;
+    const bIdx = base.index.array;
 
-    for (const w of this.map.walls) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(w.w, w.h, w.d),
-        this.tex[w.tex] || this.tex.wall
-      );
-      m.position.set(w.x, w.y, w.z);
-      this.scene.add(m);
-    }
+    const vPerBox = bPos.length / 3; // 24
+    const iPerBox = bIdx.length;     // 36
 
-    // Build Stairs (both Up and Down!)
-    for (const st of this.map.stairs) {
-      const steps = 14;
-      const w = st.xMax - st.xMin;
-      const dz = (st.zEnd - st.zStart) / steps;
-      const dy = (st.yEnd - st.yStart) / steps;
-      for (let i = 0; i < steps; i++) {
-        const step = new THREE.Mesh(
-          new THREE.BoxGeometry(w, Math.abs(dy) + 0.06, Math.abs(dz) + 0.08),
-          this.tex.wood_dark
-        );
-        step.position.set(
-          (st.xMin + st.xMax) / 2,
-          st.yStart + (i + 0.5) * dy,
-          st.zStart + (i + 0.5) * dz
-        );
-        this.scene.add(step);
+    const pos = new Float32Array(count * vPerBox * 3);
+    const norm = new Float32Array(count * vPerBox * 3);
+    const uv = new Float32Array(count * vPerBox * 2);
+    const idx = new Uint16Array(count * iPerBox);
+
+    for (let k = 0; k < count; k++) {
+      const s = specs[k];
+      const vOff = k * vPerBox;
+      for (let i = 0; i < vPerBox; i++) {
+        const i3 = i * 3;
+        const d3 = (vOff + i) * 3;
+        pos[d3] = bPos[i3] * s.w + s.x;
+        pos[d3 + 1] = bPos[i3 + 1] * s.h + s.y;
+        pos[d3 + 2] = bPos[i3 + 2] * s.d + s.z;
+
+        norm[d3] = bNorm[i3];
+        norm[d3 + 1] = bNorm[i3 + 1];
+        norm[d3 + 2] = bNorm[i3 + 2];
+
+        const i2 = i * 2;
+        const d2 = (vOff + i) * 2;
+        // Scale UVs lightly so walls don't look stretched
+        const uScale = Math.max(s.w, s.d) * 0.35;
+        uv[d2] = bUv[i2] * Math.max(1, uScale);
+        uv[d2 + 1] = bUv[i2 + 1];
+      }
+      const iOff = k * iPerBox;
+      for (let i = 0; i < iPerBox; i++) {
+        idx[iOff + i] = bIdx[i] + vOff;
       }
     }
 
-    // Front Escape Door + Locks
-    const fd = this.map.frontDoor;
-    const doorPivot = new THREE.Group();
-    doorPivot.position.set(-fd.width / 2, 0, fd.z);
-    const doorLeaf = new THREE.Mesh(
-      new THREE.BoxGeometry(fd.width, 3.15, 0.2),
-      new THREE.MeshStandardMaterial({ color: 0x3f2314, roughness: 0.8 })
-    );
-    doorLeaf.position.set(fd.width / 2, 1.58, 0);
-    doorPivot.add(doorLeaf);
-    this.scene.add(doorPivot);
-    this.frontDoorPanel = doorPivot;
-
-    // Wooden planks blocking front door
-    for (const py of [1.1, 2.2]) {
-      const plank = new THREE.Mesh(
-        new THREE.BoxGeometry(3.1, 0.24, 0.1),
-        new THREE.MeshStandardMaterial({ color: 0x784b26 })
-      );
-      plank.position.set(0, py, fd.z - 0.16);
-      this.scene.add(plank);
-      this.plankMeshes.push(plank);
-    }
-    // Red Alarm Wire
-    this.wireMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(2.8, 0.06, 0.08),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 })
-    );
-    this.wireMesh.position.set(0, 1.65, fd.z - 0.18);
-    this.scene.add(this.wireMesh);
-
-    // Padlock
-    this.padlockMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.38, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.3 })
-    );
-    this.padlockMesh.position.set(1.1, 1.45, fd.z - 0.18);
-    this.scene.add(this.padlockMesh);
-
-    // Basement Cage Bars Gate
-    const cd = this.map.cageDoor;
-    const cageGrp = new THREE.Group();
-    cageGrp.position.set(cd.x, cd.y, cd.z);
-    for (let bx = -0.8; bx <= 0.8; bx += 0.32) {
-      const bar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.04, 3.0, 6),
-        new THREE.MeshStandardMaterial({ color: 0x52525b, metalness: 0.8 })
-      );
-      bar.position.set(bx, 1.5, 0);
-      cageGrp.add(bar);
-    }
-    this.scene.add(cageGrp);
-    this.cageGateMesh = cageGrp;
-
-    // Props
-    for (const p of this.map.props) this._buildProp(p);
-
-    // Hiding spots
-    for (const h of this.map.hideSpots) {
-      if (h.isBed) continue;
-      const grp = new THREE.Group();
-      grp.position.set(h.x, h.y, h.z);
-      grp.rotation.y = h.ry;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 1.0), this.tex.wood_dark);
-      body.position.y = 1.2;
-      grp.add(body);
-      const door = new THREE.Mesh(
-        new THREE.BoxGeometry(1.26, 2.2, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x3b2114 })
-      );
-      door.position.set(0, 1.2, 0.52);
-      grp.add(door);
-      this.scene.add(grp);
-      this.hideDoors.set(h.id, door);
-    }
-
-    // Lights
-    const skipFlicker = this.quality === "low";
-    for (const l of this.map.lights) {
-      const pt = new THREE.PointLight(l.color, l.i, l.d, 1.7);
-      pt.position.set(l.x, l.y, l.z);
-      this.scene.add(pt);
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.1, 6, 6),
-        new THREE.MeshBasicMaterial({ color: l.color })
-      );
-      bulb.position.copy(pt.position);
-      this.scene.add(bulb);
-      if (l.f && !skipFlicker) {
-        this.flickerLights.push({ light: pt, base: l.i, phase: Math.random() * 10 });
-      }
-    }
+    base.dispose();
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    return geo;
   }
 
-  _buildProp(p) {
-    const grp = new THREE.Group();
-    grp.position.set(p.x, p.y, p.z);
-    if (p.ry) grp.rotation.y = p.ry;
-    if (p.type === "sofa") {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.7, 1.0), new THREE.MeshStandardMaterial({ color: 0x451a1a }));
-      s.position.y = 0.35; grp.add(s);
-    } else if (p.type === "tv") {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.7), this.tex.wood_dark);
-      c.position.y = 0.4; grp.add(c);
-      const tv = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.75, 0.5), new THREE.MeshStandardMaterial({ color: 0x18181b }));
-      tv.position.y = 1.18; grp.add(tv);
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
-      scr.position.set(0, 1.18, 0.26); grp.add(scr);
-    } else if (p.type === "counter") {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 1.1), this.tex.wood_dark);
-      c.position.y = 0.48; grp.add(c);
-    } else if (p.type === "table") {
-      const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 1.2), this.tex.wood_dark);
-      top.position.y = 0.85; grp.add(top);
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.85, 0.7), this.tex.wood_dark);
-      leg.position.y = 0.42; grp.add(leg);
-    } else if (p.type === "desk") {
-      const d = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.85, 1.0), this.tex.wood_dark);
-      d.position.y = 0.42; grp.add(d);
-    } else if (p.type === "bed") {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.55, 1.7), this.tex.wood_dark);
-      f.position.y = 0.35; grp.add(f);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 1.55), new THREE.MeshStandardMaterial({ color: 0x6b1d1d }));
-      m.position.y = 0.74; grp.add(m);
-    } else if (p.type === "crates") {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 1.2), this.tex.wood_dark);
-      c.position.y = 0.5; grp.add(c);
-    } else if (p.type === "tree") {
-      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4.0, 7), this.tex.wood_dark);
-      tr.position.y = 2.0; grp.add(tr);
-      const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0, 1), new THREE.MeshStandardMaterial({ color: 0x102914 }));
-      cr.position.y = 4.4; grp.add(cr);
-    }
-    this.scene.add(grp);
-  }
+  function init(threeScene, seed) {
+    scene = threeScene;
+    worldSeed = seed || 1337;
 
-  buildGrannyMesh() {
-    const root = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: 0xbcb2a8, roughness: 0.75 });
-    const hair = new THREE.MeshStandardMaterial({ color: 0x8f8c88, roughness: 0.9 });
-
-    // Dress & legs
-    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 1.25, 10), this.tex.grannyDress);
-    skirt.position.y = 0.72;
-    root.add(skirt);
-
-    const legGeo = new THREE.BoxGeometry(0.2, 0.5, 0.2);
-    const legL = new THREE.Mesh(legGeo, skin); legL.position.set(-0.15, 0.25, 0); root.add(legL);
-    const legR = new THREE.Mesh(legGeo, skin); legR.position.set(0.15, 0.25, 0); root.add(legR);
-
-    // Torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.7, 0.36), this.tex.grannyDress);
-    torso.position.y = 1.55;
-    torso.rotation.x = 0.16; // Hunchback Granny posture!
-    root.add(torso);
-
-    // Arms + Bloody Baseball Bat
-    const armGeo = new THREE.BoxGeometry(0.16, 0.72, 0.16);
-    const armL = new THREE.Mesh(armGeo, skin);
-    armL.position.set(-0.42, 1.5, 0.12);
-    root.add(armL);
-
-    const armR = new THREE.Mesh(armGeo, skin);
-    armR.position.set(0.42, 1.5, 0.15);
-    const bat = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.032, 0.95, 8), this.tex.wood_dark);
-    bat.rotation.x = Math.PI / 2;
-    bat.position.set(0, -0.32, 0.42);
-    armR.add(bat);
-    const bloodTip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.055, 0.25, 8),
-      new THREE.MeshStandardMaterial({ color: 0x991b1b })
-    );
-    bloodTip.rotation.x = Math.PI / 2;
-    bloodTip.position.set(0, -0.32, 0.8);
-    armR.add(bloodTip);
-    root.add(armR);
-
-    // Scary Granny Head + Gray Hair Bun
-    const headMats = [skin, skin, hair, skin, this.tex.grannyFace, hair];
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.5), headMats);
-    head.position.set(0, 2.15, 0.08);
-    root.add(head);
-
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 10), hair);
-    bun.position.set(0, 2.34, -0.2);
-    root.add(bun);
-
-    // Dizzy stars ring for BONK stun
-    const stunRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.38, 0.03, 6, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-    );
-    stunRing.rotation.x = Math.PI / 2;
-    stunRing.position.set(0, 2.65, 0.08);
-    stunRing.visible = false;
-    root.add(stunRing);
-
-    const aura = new THREE.PointLight(0xff1a1a, 1.0, 8);
-    aura.position.set(0, 2.0, 0.5);
-    root.add(aura);
-
-    root.userData = { legL, legR, armL, armR, head, stunRing, aura };
-    return root;
-  }
-
-  buildTeammateMesh(name, slot) {
-    const grp = new THREE.Group();
-    const shirt = new THREE.MeshStandardMaterial({ color: slot === 0 ? 0x2563eb : 0x16a34a });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.9, 0.32), shirt);
-    body.position.y = 1.2;
-    grp.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshStandardMaterial({ color: 0xf1c27d }));
-    head.position.y = 1.88;
-    grp.add(head);
-
-    const c = document.createElement("canvas");
-    c.width = 256; c.height = 64;
-    const ctx = c.getContext("2d");
-    ctx.fillStyle = "rgba(0,0,0,0.7)";
-    ctx.fillRect(0, 10, 256, 44);
-    ctx.fillStyle = "#fde047";
-    ctx.font = "bold 28px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(name, 128, 42);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
-    sp.scale.set(1.5, 0.38, 1);
-    sp.position.y = 2.38;
-    grp.add(sp);
-
-    const flash = new THREE.SpotLight(0xfff1d6, 1.4, 15, Math.PI / 5, 0.5, 1.5);
-    flash.position.set(0, 1.45, 0.22);
-    const tgt = new THREE.Object3D();
-    tgt.position.set(0, 1.2, 6);
-    grp.add(flash); grp.add(tgt);
-    flash.target = tgt;
-    grp.userData = { flash };
-    return grp;
-  }
-
-  syncItems(itemsState) {
-    for (const it of itemsState) {
-      let node = this.itemMeshes.get(it.id);
-      if (!node) {
-        node = new THREE.Group();
-        const def = this.map.items.find((x) => x.id === it.id);
-        const col = def ? def.color : 0xfacc15;
-        const core = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.22, 0),
-          new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.65 })
-        );
-        node.add(core);
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.36, 0.035, 6, 18),
-          new THREE.MeshBasicMaterial({ color: col })
-        );
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = -0.22;
-        node.add(ring);
-        this.scene.add(node);
-        this.itemMeshes.set(it.id, node);
-      }
-      node.visible = it.carrier === null;
-      if (node.visible) node.position.set(it.x, it.y, it.z);
-    }
-  }
-
-  syncTraps(traps) {
-    const activeIds = new Set(traps.map((t) => t.id));
-    for (const [id, mesh] of this.trapMeshes.entries()) {
-      if (!activeIds.has(id)) {
-        this.scene.remove(mesh);
-        this.trapMeshes.delete(id);
-      }
-    }
-    for (const tr of traps) {
-      let mesh = this.trapMeshes.get(tr.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(
-          new THREE.TorusGeometry(0.35, 0.06, 6, 12),
-          new THREE.MeshStandardMaterial({ color: 0x7f1d1d, metalness: 0.7 })
-        );
-        mesh.rotation.x = Math.PI / 2;
-        this.scene.add(mesh);
-        this.trapMeshes.set(tr.id, mesh);
-      }
-      mesh.position.set(tr.x, tr.y + 0.05, tr.z);
-    }
-  }
-
-  syncDoorAndCage(doorState, anyCaged) {
-    this.doorState = doorState;
-    for (const pm of this.plankMeshes) pm.visible = doorState.planks;
-    if (this.wireMesh) this.wireMesh.visible = doorState.wire;
-    if (this.padlockMesh) this.padlockMesh.visible = doorState.padlock;
-    if (this.cageGateMesh) this.cageGateMesh.visible = anyCaged;
-  }
-
-  updateAnims(dt, elapsed) {
-    for (const fl of this.flickerLights) {
-      const w = Math.sin(elapsed * 8.5 + fl.phase) * Math.cos(elapsed * 21.0 + fl.phase);
-      fl.light.intensity = fl.base * (w > 0.76 ? 0.22 : 0.9 + w * 0.18);
-    }
-    for (const m of this.itemMeshes.values()) {
-      if (m.visible) {
-        m.children[0].rotation.y += dt * 2.4;
-        m.children[0].position.y = Math.sin(elapsed * 3.2) * 0.1;
-      }
-    }
-    const unlocked = !this.doorState.planks && !this.doorState.wire && !this.doorState.padlock && !this.doorState.master;
-    if (unlocked && this.doorOpenAnim < 1 && this.frontDoorPanel) {
-      this.doorOpenAnim = Math.min(1, this.doorOpenAnim + dt * 0.8);
-      this.frontDoorPanel.rotation.y = -this.doorOpenAnim * (Math.PI * 0.52);
-    }
-  }
-
-  moveWithCollisions(pos, dx, dz, anyCaged) {
-    const r = 0.42;
-    let nx = Math.max(-14.4, Math.min(14.4, pos.x + dx));
-    let nz = Math.max(-15.4, Math.min(19.4, pos.z + dz));
-    let ny = pos.y;
-
-    // Handle Up Stair & Down Stair cleanly
-    const stUp = this.map.stairs[0];
-    const stDn = this.map.stairs[1];
-
-    const onUp = nx >= stUp.xMin - 0.1 && nx <= stUp.xMax + 0.1 && nz <= stUp.zStart + 0.4 && nz >= stUp.zEnd - 0.4;
-    const onDn = nx >= stDn.xMin - 0.1 && nx <= stDn.xMax + 0.1 && nz <= stDn.zStart + 0.4 && nz >= stDn.zEnd - 0.4;
-
-    if (onUp && (
-      (pos.y > 0.15 && pos.y < stUp.yEnd - 0.15) ||
-      (pos.y >= -0.2 && pos.y <= 0.2 && nz > -2.5 && nz < stUp.zStart + 0.1) ||
-      (pos.y >= stUp.yEnd - 0.2 && nz > stUp.zEnd - 0.3 && nz < -4.2)
-    )) {
-      const t = Math.max(0, Math.min(1, (stUp.zStart - nz) / (stUp.zStart - stUp.zEnd)));
-      ny = stUp.yStart + t * (stUp.yEnd - stUp.yStart);
-    } else if (onDn && (
-      (pos.y < -0.15 && pos.y > stDn.yEnd + 0.15) ||
-      (pos.y >= -0.2 && pos.y <= 0.2 && nz < -6.9 && nz > -9.2) ||
-      (pos.y <= stDn.yEnd + 0.2 && nz < -12.0 && nz > stDn.zEnd - 0.3)
-    )) {
-      const t = Math.max(0, Math.min(1, (stDn.zStart - nz) / (stDn.zStart - stDn.zEnd)));
-      ny = stDn.yStart + t * (stDn.yEnd - stDn.yStart);
-    } else if (pos.y > 2.1) {
-      ny = 4.2;
-    } else if (pos.y < -2.0) {
-      ny = -4.0;
-    } else {
-      ny = 0.0;
-    }
-
-    const pFoot = ny + 0.25;
-    const pHead = ny + 1.68;
-
-    const collides = (tx, tz) => {
-      for (const w of this.map.walls) {
-        const wyMin = w.y - w.h * 0.5;
-        const wyMax = w.y + w.h * 0.5;
-        if (pHead < wyMin || pFoot > wyMax) continue;
-        if (Math.abs(tx - w.x) < w.w * 0.5 + r && Math.abs(tz - w.z) < w.d * 0.5 + r) {
-          return true;
-        }
-      }
-      // Front Door blocks exit if any lock remains
-      const locked = this.doorState.planks || this.doorState.wire || this.doorState.padlock || this.doorState.master;
-      if (locked && ny < 3.0 && ny > -1.0) {
-        const fd = this.map.frontDoor;
-        if (Math.abs(tx - fd.x) < fd.width * 0.5 + r && Math.abs(tz - fd.z) < 0.3 + r) return true;
-      }
-      // Cage door blocks exit when someone is caged
-      if (anyCaged && ny < -1.0) {
-        const cd = this.map.cageDoor;
-        if (Math.abs(tx - cd.x) < cd.width * 0.5 + r && Math.abs(tz - cd.z) < 0.3 + r) return true;
-      }
-      return false;
+    const T = window.BackroomsTextures;
+    mats = {
+      wallClassic: new THREE.MeshLambertMaterial({ map: T.wallClassic() }),
+      wallDisco: new THREE.MeshLambertMaterial({ map: T.wallDisco(), emissive: 0x220033 }),
+      wallWar: new THREE.MeshLambertMaterial({ map: T.wallWar() }),
+      wallGlitch: new THREE.MeshLambertMaterial({ map: T.wallGlitch(), emissive: 0x052820 }),
+      floor: new THREE.MeshLambertMaterial({ map: T.floorCarpet() }),
+      ceiling: new THREE.MeshLambertMaterial({
+        map: T.ceilingTiles(),
+        emissive: 0xfff8d0,
+        emissiveIntensity: 0.32
+      }),
+      warSkyCeiling: new THREE.MeshBasicMaterial({ color: 0x3b6cb7 }),
+      table: new THREE.MeshLambertMaterial({ map: T.tableWood() }),
+      sandbag: new THREE.MeshLambertMaterial({ color: 0x9c8b62 })
     };
 
-    let fx = pos.x, fz = pos.z;
-    if (!collides(nx, fz)) fx = nx;
-    if (!collides(fx, nz)) fz = nz;
-    return { x: fx, y: ny, z: fz };
+    sharedGeos = {
+      plane: new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE)
+    };
   }
-};
+
+  function setSeed(newSeed) {
+    if (worldSeed === newSeed) return;
+    worldSeed = newSeed;
+    clearAll();
+  }
+
+  function setCeilingGlow(level) {
+    if (!mats) return;
+    mats.ceiling.emissiveIntensity = 0.36 * level;
+  }
+
+  function pickBiome(cx, cz, rng) {
+    const dist = Math.hypot(cx, cz);
+    if (cx === 0 && cz === 0) return 'classic';
+    const r = rng();
+    // Early chunks mix classic + pigs/dogs quickly so fun starts right away!
+    if (dist <= 1.5) {
+      if (r < 0.4) return 'classic';
+      if (r < 0.7) return 'disco';
+      return 'choir';
+    }
+    // Infinite escalation: weirder biomes become way more common further out
+    const weirdChance = Math.min(0.88, 0.48 + dist * 0.04);
+    if (r > weirdChance) return 'classic';
+    const sub = rng();
+    if (sub < 0.28) return 'disco';
+    if (sub < 0.56) return 'choir';
+    if (sub < 0.80) return 'war';
+    return 'glitch';
+  }
+
+  function buildChunk(cx, cz) {
+    const key = cx + ',' + cz;
+    if (chunks.has(key)) return;
+
+    const rng = makeRng(hash2D(worldSeed, cx, cz));
+    const biome = pickBiome(cx, cz, rng);
+    const group = new THREE.Group();
+    const ox = cx * CHUNK_SIZE;
+    const oz = cz * CHUNK_SIZE;
+    group.position.set(ox, 0, oz);
+
+    // Floor & Ceiling
+    const floor = new THREE.Mesh(sharedGeos.plane, mats.floor);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(CHUNK_SIZE / 2, 0, CHUNK_SIZE / 2);
+    group.add(floor);
+
+    const ceilMat = biome === 'war' ? mats.warSkyCeiling : mats.ceiling;
+    const ceil = new THREE.Mesh(sharedGeos.plane, ceilMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(CHUNK_SIZE / 2, WALL_H + (biome === 'war' ? 2.4 : 0), CHUNK_SIZE / 2);
+    group.add(ceil);
+
+    // Maze-like open Backrooms walls + pillars (leave spawn cell 0,0 open!)
+    const wallSpecs = [];
+    const wallBoxes = []; // World coordinates {minX, maxX, minZ, maxZ}
+    const wallThick = 0.45;
+
+    for (let gx = 0; gx < 4; gx++) {
+      for (let gz = 0; gz < 4; gz++) {
+        const isSpawnCenter = (cx === 0 && cz === 0 && gx >= 1 && gx <= 2 && gz >= 1 && gz <= 2);
+        if (isSpawnCenter) continue;
+
+        const cellX = gx * CELL_SIZE;
+        const cellZ = gz * CELL_SIZE;
+        const roll = rng();
+
+        // Place occasional interior wall segments or pillars, keeping plenty of gaps
+        if (roll < 0.24) {
+          // Horizontal wall segment inside cell
+          const w = CELL_SIZE * 0.85;
+          const d = wallThick;
+          const lx = cellX + CELL_SIZE * 0.5;
+          const lz = cellZ + 0.35;
+          wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w, h: WALL_H, d });
+          wallBoxes.push({
+            minX: ox + lx - w / 2, maxX: ox + lx + w / 2,
+            minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2
+          });
+        } else if (roll < 0.46) {
+          // Vertical wall segment
+          const w = wallThick;
+          const d = CELL_SIZE * 0.85;
+          const lx = cellX + 0.35;
+          const lz = cellZ + CELL_SIZE * 0.5;
+          wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w, h: WALL_H, d });
+          wallBoxes.push({
+            minX: ox + lx - w / 2, maxX: ox + lx + w / 2,
+            minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2
+          });
+        } else if (roll < 0.56) {
+          // Square Backrooms pillar
+          const s = 0.9;
+          const lx = cellX + CELL_SIZE * 0.5;
+          const lz = cellZ + CELL_SIZE * 0.5;
+          wallSpecs.push({ x: lx, y: WALL_H / 2, z: lz, w: s, h: WALL_H, d: s });
+          wallBoxes.push({
+            minX: ox + lx - s / 2, maxX: ox + lx + s / 2,
+            minZ: oz + lz - s / 2, maxZ: oz + lz + s / 2
+          });
+        }
+      }
+    }
+
+    const wallGeo = mergeBoxes(wallSpecs);
+    let wallMesh = null;
+    if (wallGeo) {
+      const wMat =
+        biome === 'disco' ? mats.wallDisco :
+        biome === 'war' ? mats.wallWar :
+        biome === 'glitch' ? mats.wallGlitch :
+        mats.wallClassic;
+      wallMesh = new THREE.Mesh(wallGeo, wMat);
+      group.add(wallMesh);
+    }
+
+    // Tables EVERYWHERE (2 to 4 tables per chunk, guaranteed walkable & hideable!)
+    const tables = [];
+    const tableSpecs = [];
+    const tableCount = 2 + Math.floor(rng() * 3); // 2-4 tables in every 16x16 chunk!
+    const candidateCells = [
+      [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5],
+      [0.5, 1.5], [1.5, 1.5], [2.5, 1.5], [3.5, 1.5],
+      [0.5, 2.5], [1.5, 2.5], [2.5, 2.5], [3.5, 2.5],
+      [0.5, 3.5], [1.5, 3.5], [2.5, 3.5], [3.5, 3.5]
+    ];
+
+    // Shuffle deterministically
+    for (let i = candidateCells.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = candidateCells[i];
+      candidateCells[i] = candidateCells[j];
+      candidateCells[j] = tmp;
+    }
+
+    for (let i = 0; i < candidateCells.length && tables.length < tableCount; i++) {
+      const lx = candidateCells[i][0] * CELL_SIZE;
+      const lz = candidateCells[i][1] * CELL_SIZE;
+      const wx = ox + lx;
+      const wz = oz + lz;
+      const halfW = 1.25;
+      const halfD = 0.85;
+      const topY = 1.12; // Plenty of crouch clearance underneath!
+
+      // Check not overlapping any wall in this chunk
+      let blocked = false;
+      for (let w = 0; w < wallBoxes.length; w++) {
+        const b = wallBoxes[w];
+        if (wx + halfW + 0.35 > b.minX && wx - halfW - 0.35 < b.maxX &&
+            wz + halfD + 0.35 > b.minZ && wz - halfD - 0.35 < b.maxZ) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+
+      tables.push({ x: wx, z: wz, halfW, halfD, topY });
+
+      // Tabletop
+      tableSpecs.push({ x: lx, y: topY, z: lz, w: halfW * 2, h: 0.1, d: halfD * 2 });
+      // 4 thin corner legs
+      const legH = topY - 0.05;
+      const legY = legH / 2;
+      const oxLeg = halfW - 0.1;
+      const ozLeg = halfD - 0.1;
+      tableSpecs.push({ x: lx - oxLeg, y: legY, z: lz - ozLeg, w: 0.1, h: legH, d: 0.1 });
+      tableSpecs.push({ x: lx + oxLeg, y: legY, z: lz - ozLeg, w: 0.1, h: legH, d: 0.1 });
+      tableSpecs.push({ x: lx - oxLeg, y: legY, z: lz + ozLeg, w: 0.1, h: legH, d: 0.1 });
+      tableSpecs.push({ x: lx + oxLeg, y: legY, z: lz + ozLeg, w: 0.1, h: legH, d: 0.1 });
+    }
+
+    const tableGeo = mergeBoxes(tableSpecs);
+    let tableMesh = null;
+    if (tableGeo) {
+      tableMesh = new THREE.Mesh(tableGeo, mats.table);
+      group.add(tableMesh);
+    }
+
+    // Optional War Sandbags in war chunks (small low cover props)
+    let propGeo = null;
+    if (biome === 'war') {
+      const bagSpecs = [
+        { x: 2.5, y: 0.28, z: 13.5, w: 2.2, h: 0.55, d: 0.65 },
+        { x: 13.5, y: 0.28, z: 2.5, w: 0.65, h: 0.55, d: 2.2 }
+      ];
+      propGeo = mergeBoxes(bagSpecs);
+      if (propGeo) {
+        group.add(new THREE.Mesh(propGeo, mats.sandbag));
+      }
+    }
+
+    scene.add(group);
+    const chunkData = {
+      key, cx, cz, biome, group, wallGeo, tableGeo, propGeo, wallBoxes, tables
+    };
+    chunks.set(key, chunkData);
+
+    // Spawn chunk's absurd entities (pigs, dogs, war choppers, eagles, floating memes)
+    if (window.BackroomsEntities) {
+      window.BackroomsEntities.onChunkLoaded(chunkData, rng);
+    }
+  }
+
+  function removeChunk(key) {
+    const c = chunks.get(key);
+    if (!c) return;
+    if (window.BackroomsEntities) {
+      window.BackroomsEntities.onChunkUnloaded(key);
+    }
+    scene.remove(c.group);
+    if (c.wallGeo) c.wallGeo.dispose();
+    if (c.tableGeo) c.tableGeo.dispose();
+    if (c.propGeo) c.propGeo.dispose();
+    chunks.delete(key);
+  }
+
+  function updateAround(px, pz) {
+    const pcx = Math.floor(px / CHUNK_SIZE);
+    const pcz = Math.floor(pz / CHUNK_SIZE);
+
+    const needed = new Set();
+    for (let dx = -ACTIVE_RADIUS; dx <= ACTIVE_RADIUS; dx++) {
+      for (let dz = -ACTIVE_RADIUS; dz <= ACTIVE_RADIUS; dz++) {
+        const cx = pcx + dx;
+        const cz = pcz + dz;
+        const key = cx + ',' + cz;
+        needed.add(key);
+        if (!chunks.has(key)) {
+          buildChunk(cx, cz);
+        }
+      }
+    }
+
+    for (const key of chunks.keys()) {
+      if (!needed.has(key)) {
+        removeChunk(key);
+      }
+    }
+
+    const cur = chunks.get(pcx + ',' + pcz);
+    return cur ? cur.biome : 'classic';
+  }
+
+  function clearAll() {
+    for (const key of Array.from(chunks.keys())) {
+      removeChunk(key);
+    }
+  }
+
+  function getNearbyChunks(wx, wz) {
+    const pcx = Math.floor(wx / CHUNK_SIZE);
+    const pcz = Math.floor(wz / CHUNK_SIZE);
+    const out = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const c = chunks.get((pcx + dx) + ',' + (pcz + dz));
+        if (c) out.push(c);
+      }
+    }
+    return out;
+  }
+
+  // Resolve circle-vs-AABB collision against walls (and tables only when NOT crouched!)
+  function resolveCollision(x, z, radius, isCrouched) {
+    const near = getNearbyChunks(x, z);
+    let nx = x;
+    let nz = z;
+
+    function pushOut(boxMinX, boxMaxX, boxMinZ, boxMaxZ) {
+      const closestX = Math.max(boxMinX, Math.min(nx, boxMaxX));
+      const closestZ = Math.max(boxMinZ, Math.min(nz, boxMaxZ));
+      const dx = nx - closestX;
+      const dz = nz - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < radius * radius) {
+        if (distSq > 1e-6) {
+          const dist = Math.sqrt(distSq);
+          const overlap = radius - dist;
+          nx += (dx / dist) * overlap;
+          nz += (dz / dist) * overlap;
+        } else {
+          // Center inside box: push out along shallowest axis
+          const leftPen = Math.abs(nx - boxMinX);
+          const rightPen = Math.abs(boxMaxX - nx);
+          const topPen = Math.abs(nz - boxMinZ);
+          const botPen = Math.abs(boxMaxZ - nz);
+          const m = Math.min(leftPen, rightPen, topPen, botPen);
+          if (m === leftPen) nx = boxMinX - radius;
+          else if (m === rightPen) nx = boxMaxX + radius;
+          else if (m === topPen) nz = boxMinZ - radius;
+          else nz = boxMaxZ + radius;
+        }
+      }
+    }
+
+    for (let i = 0; i < near.length; i++) {
+      const c = near[i];
+      for (let w = 0; w < c.wallBoxes.length; w++) {
+        const b = c.wallBoxes[w];
+        pushOut(b.minX, b.maxX, b.minZ, b.maxZ);
+      }
+      // When standing, tables act as solid obstacles; when crouched, you glide right under!
+      if (!isCrouched) {
+        for (let t = 0; t < c.tables.length; t++) {
+          const tb = c.tables[t];
+          pushOut(tb.x - tb.halfW, tb.x + tb.halfW, tb.z - tb.halfD, tb.z + tb.halfD);
+        }
+      }
+    }
+
+    return { x: nx, z: nz };
+  }
+
+  // Check if player is currently under a table (safe!) or right next to one (show hint!)
+  function checkTableStatus(wx, wz, isCrouched) {
+    const near = getNearbyChunks(wx, wz);
+    let underTable = false;
+    let nearTable = false;
+
+    for (let i = 0; i < near.length; i++) {
+      const tables = near[i].tables;
+      for (let t = 0; t < tables.length; t++) {
+        const tb = tables[t];
+        const dx = Math.abs(wx - tb.x);
+        const dz = Math.abs(wz - tb.z);
+        if (dx <= tb.halfW + 0.15 && dz <= tb.halfD + 0.15) {
+          if (isCrouched) underTable = true;
+          nearTable = true;
+        } else if (dx <= tb.halfW + 1.2 && dz <= tb.halfD + 1.2) {
+          nearTable = true;
+        }
+      }
+    }
+    return { underTable, nearTable };
+  }
+
+  return {
+    CHUNK_SIZE,
+    WALL_H,
+    init,
+    setSeed,
+    setCeilingGlow,
+    updateAround,
+    clearAll,
+    resolveCollision,
+    checkTableStatus
+  };
+})();

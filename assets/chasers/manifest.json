@@ -1,0 +1,10 @@
+{
+  "chasers": [
+    {
+      "name": "Gizemli Takipçi",
+      "src": "assets/chasers/chaser-1.jpg",
+      "speed": 5.4,
+      "taunt": "BURAYA GEL!"
+    }
+  ]
+}

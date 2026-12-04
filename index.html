@@ -3,230 +3,176 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#040305" />
-  <title>GRANNY: 2 KİŞİLİK KAÇIŞ</title>
-  <link rel="stylesheet" href="./css/style.css" />
+  <meta name="theme-color" content="#1a1608" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Backrooms Kaos Co-op 3D</title>
+  <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <canvas id="game-canvas"></canvas>
-  <div id="danger-vignette"></div>
+  <!-- 3D Canvas Container -->
+  <div id="game-container"></div>
 
-  <!-- GRANNY TARZI ANA MENÜ -->
-  <div id="menu-overlay">
-    <div class="menu-left">
-      <div class="granny-logo">GRANNY</div>
-      <div class="granny-sub">2 KİŞİLİK KORKU &amp; MİZAH KAÇIŞI</div>
+  <!-- Blackout & Flicker Screen Tint -->
+  <div id="blackout-overlay"></div>
 
-      <button id="nav-play" class="granny-menu-btn">▶ OYNA (ODA KUR / KATIL)</button>
-      <button id="nav-settings" class="granny-menu-btn secondary">⚙ AYARLAR &amp; ZORLUK</button>
-      <button id="nav-howto" class="granny-menu-btn secondary">📖 NASIL OYNANIR?</button>
-      <button id="btn-fs-menu" class="granny-menu-btn secondary">⛶ TAM EKRAN (YATAY)</button>
-    </div>
+  <!-- Jumpscare / Caught Comedy Overlay -->
+  <div id="caught-overlay" class="hidden">
+    <img id="caught-img" src="" alt="Yakalandın!" />
+    <div class="caught-text" id="caught-text">YAKALANDIN! 💀</div>
+  </div>
 
-    <div class="menu-right">
-      <!-- OYNA PANELİ -->
-      <div id="panel-play">
-        <div class="panel-title">
-          <span>🏚️ ODA KUR VEYA KATIL</span>
-          <span id="diff-badge" style="font-size:12px;color:#fca5a5;">Zorluk: Normal</span>
-        </div>
+  <!-- Lobby / Start Screen -->
+  <div id="lobby-screen">
+    <div class="lobby-card">
+      <div class="badge-top">3D SONSUZ BACKROOMS • 2-4 KİŞİLİK CO-OP</div>
+      <h1>BACKROOMS <span class="accent">KAOS</span></h1>
+      <p class="subtitle">
+        Amaç yok, çıkış yok! Masaların altına saklan, garipleşen sonsuz koridorlarda arkadaşınla kaç!
+      </p>
 
-        <div id="auth-box">
-          <div class="field-group">
-            <label class="field-label">Oyuncu Adın</label>
-            <input type="text" id="player-name" value="Batuhan" maxlength="14" />
-          </div>
-
-          <div class="row-inline" style="margin-bottom:12px;">
-            <button id="btn-create" class="btn btn-red" style="flex:1;">🏠 ODA KUR</button>
-          </div>
-
-          <div class="field-group">
-            <label class="field-label">Arkadaşının Oda Kodu</label>
-            <div class="row-inline">
-              <input type="text" id="room-code-in" placeholder="KOD" maxlength="4" style="text-transform:uppercase;text-align:center;letter-spacing:3px;max-width:120px;" />
-              <button id="btn-join" class="btn btn-gold" style="flex:1;">🚪 ODAYA KATIL</button>
-            </div>
-          </div>
-        </div>
-
-        <div id="lobby-box" class="hidden">
-          <div class="row-inline" style="justify-content:space-between;margin-bottom:10px;">
-            <div>
-              <span class="field-label">ODA KODU</span>
-              <span id="lobby-code" class="code-pill">----</span>
-            </div>
-            <button id="btn-start" class="btn btn-green hidden">▶ BAŞLAT</button>
-          </div>
-
-          <div class="row-inline" style="margin-bottom:10px;">
-            <div id="slot-0" class="slot-card">1. Oyuncu: ...</div>
-            <div id="slot-1" class="slot-card">2. Oyuncu: Bekleniyor...</div>
-          </div>
-
-          <div class="field-group">
-            <label class="field-label">Arkadaşına Direkt Link At (Oda Kodu Otomatik Dolar)</label>
-            <div class="row-inline">
-              <input type="text" id="share-link-out" readonly style="font-size:11px;color:#fbbf24;" />
-              <button id="btn-copy-link" class="btn btn-dark">Kopyala</button>
-            </div>
-          </div>
-        </div>
-
-        <div id="menu-err" class="error-msg"></div>
+      <div class="form-row">
+        <label for="player-name">Oyuncu Adın</label>
+        <input id="player-name" type="text" maxlength="14" placeholder="Örn: Kanka1" value="Kanka" />
       </div>
 
-      <!-- AYARLAR PANELİ -->
-      <div id="panel-settings" class="hidden">
-        <div class="panel-title"><span>⚙️ OYUN AYARLARI</span></div>
-
-        <div class="setting-row">
-          <span>Zorluk Modu</span>
-          <select id="set-difficulty">
-            <option value="practice">Practice (Granny Yok - Rahat)</option>
-            <option value="easy">Easy (Yavaş Granny)</option>
-            <option value="normal" selected>Normal (Klasik Granny)</option>
-            <option value="hard">Hard (Hızlı + Çok Kapan)</option>
-            <option value="extreme">Extreme (Kabus Modu!)</option>
-          </select>
+      <!-- Custom Chaser Upload -->
+      <div class="chaser-upload-box">
+        <div class="upload-info">
+          <img id="chaser-preview" src="assets/chasers/chaser-1.jpg" alt="Kovalayan" />
+          <div>
+            <strong>Kovalayan Canavar Görseli</strong>
+            <small>Varsayılan görsel hazır! İstersen ekstra foto da ekleyebilirsin.</small>
+          </div>
         </div>
+        <label class="btn btn-small btn-secondary upload-btn">
+          + Foto Ekle
+          <input id="custom-chaser-input" type="file" accept="image/*" multiple hidden />
+        </label>
+      </div>
+      <div id="chaser-chips" class="chaser-chips"></div>
 
-        <div class="setting-row">
-          <span>Grafik Kalitesi</span>
-          <select id="set-quality">
-            <option value="low">Düşük (En Akıcı Mobil)</option>
-            <option value="medium" selected>Orta (Dengeli)</option>
-            <option value="high">Yüksek (Detaylı)</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <span>Kamera Hassasiyeti</span>
-          <input type="range" id="set-sens" min="0.4" max="2.0" step="0.1" value="1.0" />
-        </div>
-
-        <div class="setting-row">
-          <span>Müzik Seviyesi</span>
-          <input type="range" id="set-music" min="0" max="1" step="0.05" value="0.55" />
-        </div>
-
-        <div class="setting-row">
-          <span>Korku &amp; Efekt Sesi</span>
-          <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.8" />
-        </div>
-
-        <div class="setting-row">
-          <span>Bol Mizah &amp; Trol Sesler</span>
-          <select id="set-humor">
-            <option value="on" selected>Açık (Granny Esprileri + Trol)</option>
-            <option value="off">Kapalı (Sadece Saf Korku)</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <span>Korku VHS Filtresi</span>
-          <select id="set-vhs">
-            <option value="on" selected>Açık</option>
-            <option value="off">Kapalı</option>
-          </select>
-        </div>
+      <!-- Mode Buttons -->
+      <div class="lobby-actions">
+        <button id="btn-solo" class="btn btn-primary">🎮 Tek Kişilik Başla</button>
+        <button id="btn-host" class="btn btn-accent">📡 Oda Kur (Max 4)</button>
       </div>
 
-      <!-- NASIL OYNANIR PANELİ -->
-      <div id="panel-howto" class="hidden">
-        <div class="panel-title"><span>📖 NASIL OYNANIR? (ÇOK BASİT)</span></div>
-        <ol class="guide-list">
-          <li><b>Amaç:</b> Konaktaki 4 çıkış parçasını (<b>🔨 Çekiç, ✂️ Kerpeten, 🗝️ Asma Kilit Anahtarı, 🔑 Ana Kapı Anahtarı</b>) sırayla bulup ön kapıdan kaçmak!</li>
-          <li><b>Tava ile Bayılt (BONK!):</b> Mutfaktaki <b>🍳 Kızartma Tavasını</b> alırsan, Granny'ye yaklaşıp kafasına vurarak onu <b>30 saniye bayıltabilirsin!</b></li>
-          <li><b>Saklan &amp; Sessiz Ol:</b> Eşya düşürürsen, kapa basarsan veya trol ses açarsan Granny koşarak gelir. <b>Dolaplara</b> veya <b>Yatak Altlarına</b> saklan!</li>
-          <li><b>Kafesten Kurtarma:</b> Biri yakalanırsa bodrumdaki kafese kilitlenir. Arkadaşı gelip kafesi açabilir! İkiniz de aynı anda yakalanırsanız ertesi güne (5 Gün) geçersiniz.</li>
-        </ol>
+      <div class="join-row">
+        <input id="join-code-input" type="text" maxlength="10" placeholder="Oda Kodu (Örn: K4OS1)" autocapitalize="characters" />
+        <button id="btn-join" class="btn btn-secondary">Katıl</button>
+      </div>
+
+      <!-- Host Waiting Panel -->
+      <div id="room-panel" class="room-panel hidden">
+        <div class="room-code-line">
+          <span>Oda Kodu:</span>
+          <strong id="room-code-display">----</strong>
+          <button id="btn-copy-link" class="btn btn-small btn-accent">Linki Kopyala</button>
+        </div>
+        <div id="net-status" class="net-status">Bağlantı hazırlanıyor...</div>
+        <button id="btn-start-coop" class="btn btn-primary hidden">🚀 Oyunu Başlat!</button>
+      </div>
+
+      <!-- Settings Row -->
+      <div class="settings-row">
+        <label class="toggle-chip">
+          <span>Grafik:</span>
+          <select id="quality-select">
+            <option value="fast" selected>Akıcı (Mobil 60 FPS)</option>
+            <option value="high">Yüksek Keskinlik</option>
+          </select>
+        </label>
+        <label class="toggle-chip">
+          <span>Hassasiyet:</span>
+          <input id="sens-slider" type="range" min="0.5" max="2.5" step="0.1" value="1.2" />
+        </label>
+      </div>
+
+      <div class="controls-hint">
+        📱 <b>Mobil:</b> Sol parmak yürü, sağ parmak bak, <b>SAKLAN</b> ile masanın altına gir!<br />
+        💻 <b>PC:</b> WASD + Fare + <b>C/Ctrl</b> Saklan + <b>Shift</b> Koş + <b>1-4</b> Sesler
       </div>
     </div>
   </div>
 
-  <!-- DAY 1..5 EKRANI -->
-  <div id="day-screen" class="hidden">
-    <div id="day-title">DAY 1</div>
-    <div id="day-sub">Büyükanne uyanıyor... Sessiz olun!</div>
-  </div>
-
-  <!-- OYUN İÇİ HUD -->
+  <!-- In-Game HUD -->
   <div id="hud" class="hidden">
-    <div class="hud-tl">
-      <div class="hud-box">
-        <div id="hud-day">📅 GÜN 1 / 5</div>
-        <div id="hud-teammates" style="font-size:11px;color:#86efac;margin-top:2px;">Sen: Hayatta</div>
-        <div class="stamina-bar-bg"><div id="stamina-fill"></div></div>
+    <!-- Top Bar -->
+    <div class="hud-top">
+      <div class="hud-stats">
+        <div class="stat-pill" id="stat-distance">📏 0m</div>
+        <div class="stat-pill" id="stat-chaos">🌀 Kaos %0</div>
+        <div class="stat-pill" id="stat-caught">💀 0</div>
       </div>
-      <div class="row-inline">
-        <button id="btn-mic" class="btn btn-dark" style="padding:5px 9px;font-size:11px;">🎤 Ses: Kapalı</button>
-        <button id="btn-drop-item" class="btn btn-dark hidden" style="padding:5px 9px;font-size:11px;">⬇️ Bırak</button>
+
+      <div class="hud-center-alerts">
+        <div id="biome-banner" class="biome-banner">Sarı Koridorlar</div>
+        <div id="light-banner" class="light-banner hidden">⚡ IŞIKLAR GİTTİ!</div>
+        <div id="hide-banner" class="hide-banner hidden">🛡️ MASANIN ALTINDASIN (GÖRÜNMEZSİN)</div>
+        <div id="table-hint" class="table-hint hidden">👇 Masanın altına girmek için SAKLAN'a bas!</div>
+      </div>
+
+      <div class="hud-right-top">
+        <div id="coop-badge" class="stat-pill coop-pill hidden">👥 Tek</div>
+        <button id="btn-sound-toggle" class="icon-btn" title="Ses">🔊</button>
+        <button id="btn-menu" class="icon-btn" title="Menü">⚙️</button>
       </div>
     </div>
 
-    <div class="hud-tc">
-      <div id="hand-pill" class="hand-pill">✋ Elin Boş (Eşya Ara)</div>
-      <div class="door-progress">
-        <span id="dp-planks" class="dp-step">⬜ Tahta</span>
-        <span id="dp-wire" class="dp-step">⬜ Alarm</span>
-        <span id="dp-padlock" class="dp-step">⬜ Asma Kilit</span>
-        <span id="dp-master" class="dp-step">⬜ Ana Kilit</span>
+    <!-- Meme / Speech Toast -->
+    <div id="meme-toast" class="meme-toast hidden"></div>
+
+    <!-- Quick Funny Sound Bar -->
+    <div class="emote-bar">
+      <button class="emote-btn" data-emote="run">🏃 KAÇ!</button>
+      <button class="emote-btn" data-emote="table">🪑 MASA!</button>
+      <button class="emote-btn" data-emote="bruh">🗿 BRUH</button>
+      <button class="emote-btn" data-emote="boom">💥 BOOM</button>
+    </div>
+
+    <!-- Left Touch Area: Virtual Joystick -->
+    <div id="joystick-zone">
+      <div id="joystick-base">
+        <div id="joystick-stick"></div>
       </div>
     </div>
 
-    <div class="hud-tr">
-      <div style="font-weight:900;color:#fca5a5;margin-bottom:3px;">🧭 YÖN / DURUM</div>
-      <div id="hud-objective" style="color:#fde047;">Ön kapı için eşyaları bul!</div>
-      <div id="hud-granny-state" style="color:#9ca3af;margin-top:3px;">Granny: Evi geziyor...</div>
-    </div>
-
-    <div id="crosshair"></div>
-    <div id="interact-banner" class="hidden">[E] Etkileşim</div>
-    <div id="humor-toast"></div>
-  </div>
-
-  <!-- MOBİL YATAY DOKUNMATİK KONTROLLER -->
-  <div id="touch-controls" class="hidden">
-    <div id="joy-zone"><div id="joy-knob"></div></div>
+    <!-- Right Touch Area: Camera Look -->
     <div id="look-zone"></div>
-    <div class="touch-btns">
-      <button id="tbtn-sprint" class="tbtn">🏃<br/>KOŞ</button>
-      <button id="tbtn-flash" class="tbtn active">🔦<br/>FENER</button>
-      <button id="tbtn-humor" class="tbtn">😂<br/>MİZAH</button>
-      <button id="tbtn-crouch" class="tbtn">⬇️<br/>EĞİL</button>
-      <button id="tbtn-fs" class="tbtn">⛶<br/>EKRAN</button>
-      <button id="tbtn-act" class="tbtn tbtn-main">✋<br/>AL/YAP</button>
+
+    <!-- Right Action Buttons (Mobile) -->
+    <div class="action-pad">
+      <button id="btn-crouch" class="action-btn crouch-btn">
+        <span class="act-icon">🪑</span>
+        <span class="act-label">SAKLAN</span>
+      </button>
+      <div class="action-subrow">
+        <button id="btn-sprint" class="action-btn sprint-btn">
+          <span class="act-icon">⚡</span>
+          <span class="act-label">KOŞ</span>
+        </button>
+        <button id="btn-jump" class="action-btn jump-btn">
+          <span class="act-icon">⬆️</span>
+          <span class="act-label">ZIPLA</span>
+        </button>
+      </div>
+      <div class="stamina-wrap">
+        <div id="stamina-bar"></div>
+      </div>
     </div>
   </div>
 
-  <!-- JUMPSCARE -->
-  <div id="jumpscare-overlay" class="hidden">
-    <div id="jumpscare-face">
-      <div class="js-eye left"></div>
-      <div class="js-eye right"></div>
-      <div class="js-mouth"></div>
-    </div>
-    <div id="jumpscare-caption">BÜYÜKANNE SENİ YAKALADI!</div>
-  </div>
+  <!-- Vendor Libs (Offline & GitHub Pages Safe) -->
+  <script src="lib/three.min.js"></script>
+  <script src="lib/peerjs.min.js"></script>
 
-  <!-- OYUN SONU -->
-  <div id="end-overlay" class="hidden">
-    <div class="end-card">
-      <h2 id="end-title">KAÇTINIZ!</h2>
-      <p id="end-desc"></p>
-      <button id="btn-restart-menu" class="btn btn-gold">🔄 ANA MENÜYE DÖN</button>
-    </div>
-  </div>
-
-  <div id="rotate-hint">📱 En iyi deneyim için telefonu YATAY çevir!</div>
-
-  <script src="./vendor/three.min.js"></script>
-  <script src="./vendor/peerjs.min.js"></script>
-  <script src="./js/audio.js"></script>
-  <script src="./js/map_data.js"></script>
-  <script src="./js/world.js"></script>
-  <script src="./js/host_engine.js"></script>
-  <script src="./js/game.js"></script>
+  <!-- Game Modules -->
+  <script src="js/audio.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/controls.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>

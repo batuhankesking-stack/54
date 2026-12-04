@@ -1,285 +1,226 @@
-// Granny Horror + Comedy Web Audio Engine
-class GrannyAudio {
-  constructor() {
-    this.ctx = null;
-    this.buffers = new Map();
-    this.soundNames = [];
-    this.musicVol = 0.55;
-    this.sfxVol = 0.8;
-    this.humorEnabled = true;
-    this.menuMusicTimer = null;
-    this.lastHeartbeat = 0;
-    this.lastStep = 0;
-    this.lastGrannyStep = 0;
-    this.lastStinger = 0;
-    this.distortion = this._makeCurve(22);
-  }
+// Procedural Web Audio API Sound Engine (Mobile-friendly, zero external MP3s)
+window.BackroomsAudio = (function () {
+  let ctx = null;
+  let masterGain = null;
+  let humOsc = null;
+  let humGain = null;
+  let muted = false;
+  let initialized = false;
 
-  init() {
-    if (!this.ctx) {
+  let nextPigBeat = 0;
+  let pigStep = 0;
+  let nextDogNote = 0;
+  let dogStep = 0;
+  let nextWarSound = 0;
+  let nextChaserPulse = 0;
+  let nextStepTime = 0;
+
+  function ensure() {
+    if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AC();
+      if (!AC) return null;
+      ctx = new AC();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = muted ? 0 : 0.65;
+      masterGain.connect(ctx.destination);
     }
-    if (this.ctx.state === "suspended") this.ctx.resume();
-  }
-
-  setVolumes(music, sfx, humor) {
-    this.musicVol = music;
-    this.sfxVol = sfx;
-    this.humorEnabled = humor;
-  }
-
-  async preload() {
-    try {
-      const res = await fetch("./data/sounds.json");
-      const data = await res.json();
-      this.soundNames = data.sounds || [];
-      this.init();
-      await Promise.all(this.soundNames.map(async (name) => {
-        try {
-          const r = await fetch("./assets/sounds/" + encodeURIComponent(name));
-          const buf = await this.ctx.decodeAudioData(await r.arrayBuffer());
-          this.buffers.set(name, buf);
-        } catch (_) {}
-      }));
-    } catch (_) {}
-  }
-
-  _makeCurve(amount) {
-    const n = 256, curve = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const x = (i * 2) / n - 1;
-      curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
     }
-    return curve;
+    if (!initialized && ctx) {
+      initialized = true;
+      startAmbientHum();
+    }
+    return ctx;
   }
 
-  // Creepy Granny music-box theme loop for Main Menu
-  startMenuMusic() {
-    this.stopMenuMusic();
-    const notes = [329.63, 392.0, 493.88, 440.0, 392.0, 329.63, 293.66, 246.94];
-    let idx = 0;
-    this.menuMusicTimer = setInterval(() => {
-      if (!this.ctx || this.ctx.state !== "running" || this.musicVol <= 0.01) return;
-      const f = notes[idx % notes.length];
-      idx++;
-      const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(f * (idx % 7 === 0 ? 0.97 : 1.0), t); // slight detune for horror!
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.12 * this.musicVol, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 1.15);
-    }, 680);
+  function startAmbientHum() {
+    if (!ctx || humOsc) return;
+    humOsc = ctx.createOscillator();
+    humGain = ctx.createGain();
+    humOsc.type = 'sawtooth';
+    humOsc.frequency.value = 60;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 180;
+    humGain.gain.value = 0.035;
+    humOsc.connect(filter);
+    filter.connect(humGain);
+    humGain.connect(masterGain);
+    humOsc.start();
   }
 
-  stopMenuMusic() {
-    if (this.menuMusicTimer) {
-      clearInterval(this.menuMusicTimer);
-      this.menuMusicTimer = null;
+  function setMuted(m) {
+    muted = m;
+    if (masterGain && ctx) {
+      masterGain.gain.setTargetAtTime(muted ? 0 : 0.65, ctx.currentTime, 0.04);
     }
   }
 
-  playHeartbeat(intensity) {
-    if (!this.ctx || this.sfxVol <= 0.01) return;
-    const now = performance.now();
-    const gap = Math.max(260, 960 - intensity * 680);
-    if (now - this.lastHeartbeat < gap) return;
-    this.lastHeartbeat = now;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(58, t);
-    osc.frequency.exponentialRampToValueAtTime(28, t + 0.16);
-    g.gain.setValueAtTime(0.45 * intensity * this.sfxVol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  function isMuted() {
+    return muted;
+  }
+
+  function setLightLevel(level) {
+    if (!humGain || !ctx) return;
+    // Hum drops off when lights go dark
+    humGain.gain.setTargetAtTime(0.035 * Math.max(0.05, level), ctx.currentTime, 0.05);
+  }
+
+  function tone(freq, dur, type = 'sine', vol = 0.18, slideTo = null) {
+    if (muted || !ensure()) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+    }
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(g);
-    g.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.2);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
   }
 
-  playGrannyFootstep(dist, pan = 0) {
-    if (!this.ctx || this.sfxVol <= 0.01 || dist > 22) return;
-    const now = performance.now();
-    if (now - this.lastGrannyStep < 420) return;
-    this.lastGrannyStep = now;
-    const vol = Math.max(0.01, (1 - dist / 22) * 0.35 * this.sfxVol);
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(95, t);
-    osc.frequency.exponentialRampToValueAtTime(36, t + 0.11);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    osc.connect(g);
-    if (panner) {
-      panner.pan.value = Math.max(-1, Math.min(1, pan));
-      g.connect(panner);
-      panner.connect(this.ctx.destination);
+  function noiseBurst(dur, vol = 0.2, cutoff = 900) {
+    if (muted || !ensure()) return;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.45));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = cutoff;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(masterGain);
+    src.start();
+  }
+
+  function playLightFlicker(isOff) {
+    if (isOff) {
+      tone(140, 0.22, 'sawtooth', 0.16, 42);
+      noiseBurst(0.14, 0.15, 2200);
     } else {
-      g.connect(this.ctx.destination);
+      tone(58, 0.18, 'square', 0.12, 120);
+      noiseBurst(0.08, 0.1, 3000);
     }
-    osc.start(t);
-    osc.stop(t + 0.14);
   }
 
-  playSpotStinger() {
-    if (!this.ctx || this.sfxVol <= 0.01) return;
-    const now = performance.now();
-    if (now - this.lastStinger < 5000) return;
-    this.lastStinger = now;
-    const t = this.ctx.currentTime;
-    [554, 587, 830].forEach((f) => {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(f, t);
-      osc.frequency.linearRampToValueAtTime(f * 1.06, t + 0.45);
-      g.gain.setValueAtTime(0.09 * this.sfxVol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.58);
-    });
+  function playStep(isCrouch, isSprint) {
+    if (!ctx || muted) return;
+    const now = ctx.currentTime;
+    const interval = isCrouch ? 0.52 : (isSprint ? 0.25 : 0.38);
+    if (now < nextStepTime) return;
+    nextStepTime = now + interval;
+    noiseBurst(0.055, isCrouch ? 0.04 : 0.08, isCrouch ? 450 : 800);
   }
 
-  playFootstep(sprinting) {
-    if (!this.ctx || this.sfxVol <= 0.01) return;
-    const now = performance.now();
-    if (now - this.lastStep < (sprinting ? 290 : 470)) return;
-    this.lastStep = now;
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(82, t);
-    osc.frequency.exponentialRampToValueAtTime(40, t + 0.07);
-    g.gain.setValueAtTime((sprinting ? 0.12 : 0.06) * this.sfxVol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-    osc.connect(g);
-    g.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.09);
+  function playCaught() {
+    if (muted || !ensure()) return;
+    // Vine-boom + absurd horror-comedy screech
+    tone(110, 0.65, 'sawtooth', 0.45, 36);
+    tone(520, 0.45, 'square', 0.22, 880);
+    noiseBurst(0.45, 0.4, 1800);
   }
 
-  playTrapSnap() {
-    this.init();
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = "square";
-    osc.frequency.setValueAtTime(420, t);
-    osc.frequency.exponentialRampToValueAtTime(65, t + 0.14);
-    g.gain.setValueAtTime(0.4 * this.sfxVol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-    osc.connect(g);
-    g.connect(this.ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.18);
-  }
-
-  playPanBonk() {
-    this.init();
-    const t = this.ctx.currentTime;
-    [320, 645, 980].forEach((f, idx) => {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = idx === 0 ? "triangle" : "sine";
-      osc.frequency.setValueAtTime(f, t);
-      osc.frequency.exponentialRampToValueAtTime(f * 0.72, t + 0.45);
-      g.gain.setValueAtTime(0.28 * this.sfxVol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.5);
-    });
-  }
-
-  playLockOpen() {
-    this.init();
-    const t = this.ctx.currentTime;
-    [440, 554, 659].forEach((f, idx) => {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(f, t + idx * 0.07);
-      g.gain.setValueAtTime(0.2 * this.sfxVol, t + idx * 0.07);
-      g.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.07 + 0.25);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t + idx * 0.07);
-      osc.stop(t + idx * 0.07 + 0.27);
-    });
-  }
-
-  playHumorNoise() {
-    this.init();
-    // Play OYUNYAP MP3 bass-boosted 50% of the time, or funny cartoon horn/vine boom!
-    const firstBuf = this.buffers.values().next().value;
-    if (firstBuf && Math.random() < 0.55) {
-      const ctx = this.ctx;
-      const src = ctx.createBufferSource();
-      src.buffer = firstBuf;
-      const shelf = ctx.createBiquadFilter();
-      shelf.type = "lowshelf";
-      shelf.frequency.value = 140;
-      shelf.gain.value = 16;
-      const shaper = ctx.createWaveShaper();
-      shaper.curve = this.distortion;
-      const gain = ctx.createGain();
-      gain.gain.value = 0.55 * this.sfxVol;
-      src.connect(shelf);
-      shelf.connect(shaper);
-      shaper.connect(gain);
-      gain.connect(ctx.destination);
-      src.start(0);
-      if (firstBuf.duration > 3.2) src.stop(ctx.currentTime + 3.2);
-      return;
+  function playHideToggle(isHiding) {
+    if (isHiding) {
+      tone(320, 0.12, 'triangle', 0.14, 170);
+    } else {
+      tone(190, 0.12, 'triangle', 0.14, 340);
     }
-    const t = this.ctx.currentTime;
-    [233, 293, 349].forEach((f) => {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(f, t);
-      osc.frequency.linearRampToValueAtTime(f * 0.85, t + 0.45);
-      g.gain.setValueAtTime(0.18 * this.sfxVol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.5);
-    });
   }
 
-  playJumpscare() {
-    this.init();
-    const t = this.ctx.currentTime;
-    [140, 215, 340, 510, 740].forEach((f) => {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(f * 1.4, t);
-      osc.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.95);
-      g.gain.setValueAtTime(0.26 * this.sfxVol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
-      osc.connect(g);
-      g.connect(this.ctx.destination);
-      osc.start(t);
-      osc.stop(t + 1.05);
-    });
+  function playEmote(kind) {
+    if (muted || !ensure()) return;
+    if (kind === 'run') {
+      tone(440, 0.11, 'square', 0.2, 660);
+      setTimeout(() => tone(660, 0.15, 'square', 0.22, 920), 100);
+    } else if (kind === 'table') {
+      tone(280, 0.1, 'triangle', 0.22, 420);
+      setTimeout(() => tone(420, 0.12, 'triangle', 0.22, 560), 90);
+    } else if (kind === 'bruh') {
+      tone(145, 0.42, 'sawtooth', 0.3, 62);
+    } else if (kind === 'boom') {
+      tone(130, 0.55, 'sine', 0.45, 32);
+      noiseBurst(0.38, 0.35, 900);
+    }
   }
-}
 
-window.grannyAudio = new GrannyAudio();
+  function updateProximity(nearestChaserDist, nearestPigDist, nearestDogDist, inWarBiome, isHidden) {
+    if (muted || !ctx) return;
+    const now = ctx.currentTime;
+
+    // Chaser proximity bass/siren pulse
+    if (nearestChaserDist < 22) {
+      const closeness = 1 - nearestChaserDist / 22;
+      const interval = Math.max(0.14, 0.55 - closeness * 0.42);
+      if (now >= nextChaserPulse) {
+        nextChaserPulse = now + interval;
+        const vol = (0.06 + closeness * 0.22) * (isHidden ? 0.45 : 1);
+        const f = 140 + closeness * 240;
+        tone(f, 0.13, 'sawtooth', vol, f * 0.68);
+      }
+    }
+
+    // Dancing pig funky disco bass
+    if (nearestPigDist < 16) {
+      const c = 1 - nearestPigDist / 16;
+      if (now >= nextPigBeat) {
+        nextPigBeat = now + 0.22;
+        const notes = [110, 110, 146.8, 130.8, 164.8, 110, 196, 146.8];
+        const freq = notes[pigStep % notes.length];
+        pigStep++;
+        tone(freq, 0.14, 'square', 0.05 + c * 0.12, freq * 1.12);
+      }
+    }
+
+    // Singing dog hilarious opera/arabesk melody
+    if (nearestDogDist < 16) {
+      const c = 1 - nearestDogDist / 16;
+      if (now >= nextDogNote) {
+        nextDogNote = now + 0.28;
+        const melody = [392, 440, 494, 587, 523, 440, 349, 392];
+        const f = melody[dogStep % melody.length];
+        dogStep++;
+        // Barky vibrato-like slide
+        tone(f, 0.22, 'triangle', 0.05 + c * 0.14, f * (dogStep % 2 === 0 ? 1.18 : 0.85));
+      }
+    }
+
+    // America War Zone random chopper / explosion vibes
+    if (inWarBiome && now >= nextWarSound) {
+      nextWarSound = now + 0.55 + Math.random() * 0.8;
+      if (Math.random() < 0.4) {
+        tone(95, 0.35, 'sine', 0.14, 34);
+        noiseBurst(0.28, 0.14, 650);
+      } else {
+        // Eagle-like screech or chopper thump
+        tone(1250, 0.24, 'sawtooth', 0.06, 780);
+      }
+    }
+  }
+
+  return {
+    ensure,
+    setMuted,
+    isMuted,
+    setLightLevel,
+    playLightFlicker,
+    playStep,
+    playCaught,
+    playHideToggle,
+    playEmote,
+    updateProximity
+  };
+})();

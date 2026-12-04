@@ -1,253 +1,232 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <meta http-equiv="Pragma" content="no-cache">
-    <meta http-equiv="Expires" content="0">
-    <title>54</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:ital,wght@0,700;0,800;0,900;1,700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=12">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#040305" />
+  <title>GRANNY: 2 KİŞİLİK KAÇIŞ</title>
+  <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
+  <canvas id="game-canvas"></canvas>
+  <div id="danger-vignette"></div>
 
-    <!-- Parlaklık Katmanı -->
-    <div id="brightness-layer"></div>
+  <!-- GRANNY TARZI ANA MENÜ -->
+  <div id="menu-overlay">
+    <div class="menu-left">
+      <div class="granny-logo">GRANNY</div>
+      <div class="granny-sub">2 KİŞİLİK KORKU &amp; MİZAH KAÇIŞI</div>
 
-    <!-- ================= OYUNA BAŞLAMAK İÇİN DOKUN EKRANI ================= -->
-    <div id="intro-start-screen" class="intro-start-overlay">
-        <div class="intro-start-box">
-            <div class="intro-start-logo"><span class="num-5">5</span><span class="num-4">4</span></div>
-            <div class="intro-start-sub">SAKARYA RACONU</div>
-            <div class="intro-tap-prompt">
-                <span class="prompt-text">OYUNA BAŞLAMAK İÇİN DOKUN</span>
-            </div>
-        </div>
+      <button id="nav-play" class="granny-menu-btn">▶ OYNA (ODA KUR / KATIL)</button>
+      <button id="nav-settings" class="granny-menu-btn secondary">⚙ AYARLAR &amp; ZORLUK</button>
+      <button id="nav-howto" class="granny-menu-btn secondary">📖 NASIL OYNANIR?</button>
+      <button id="btn-fs-menu" class="granny-menu-btn secondary">⛶ TAM EKRAN (YATAY)</button>
     </div>
 
-    <!-- Mobil Dikey Görünüm -->
-    <div class="mobile-container">
-
-        <!-- Arka Plan Görseli (4 Tabutlu Karanlık Oda) -->
-        <div class="bg-wrapper">
-            <img src="assets/bg.jpg" alt="54" class="bg-img">
-            <div class="vignette"></div>
-            <div class="smoke-ambient"></div>
+    <div class="menu-right">
+      <!-- OYNA PANELİ -->
+      <div id="panel-play">
+        <div class="panel-title">
+          <span>🏚️ ODA KUR VEYA KATIL</span>
+          <span id="diff-badge" style="font-size:12px;color:#fca5a5;">Zorluk: Normal</span>
         </div>
 
-        <!-- ================= ANA MENÜ (AĞIR MAFYA TEMASI) ================= -->
-        <div id="screen-main" class="screen">
-            
-            <!-- 54 Başlığı: 5 Kırmızı, 4 Beyaz -->
-            <div class="logo-box">
-                <span class="num-5">5</span><span class="num-4">4</span>
+        <div id="auth-box">
+          <div class="field-group">
+            <label class="field-label">Oyuncu Adın</label>
+            <input type="text" id="player-name" value="Batuhan" maxlength="14" />
+          </div>
+
+          <div class="row-inline" style="margin-bottom:12px;">
+            <button id="btn-create" class="btn btn-red" style="flex:1;">🏠 ODA KUR</button>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Arkadaşının Oda Kodu</label>
+            <div class="row-inline">
+              <input type="text" id="room-code-in" placeholder="KOD" maxlength="4" style="text-transform:uppercase;text-align:center;letter-spacing:3px;max-width:120px;" />
+              <button id="btn-join" class="btn btn-gold" style="flex:1;">🚪 ODAYA KATIL</button>
             </div>
-
-            <!-- Menü Öğeleri: DEVAM ET Sabit Kırmızı, Diğerleri Net -->
-            <nav class="vampyr-menu">
-                <button class="menu-btn continue-btn" id="btn-continue">
-                    <span class="btn-text">DEVAM ET</span>
-                </button>
-                <button class="menu-btn standard-btn" id="btn-new-game">
-                    <span class="btn-text">YENİ OYUN</span>
-                </button>
-                <button class="menu-btn standard-btn" id="btn-options">
-                    <span class="btn-text">AYARLAR</span>
-                </button>
-                <button class="menu-btn standard-btn" id="btn-credits">
-                    <span class="btn-text">BÖLÜMLER</span>
-                </button>
-            </nav>
-
-            <!-- Menünün Altındaki Racon Sözü (Dengeli 2 Satır, 'da' Düzeltildi) -->
-            <div class="racon-quote-box">
-                <div class="quote-line"></div>
-                <p class="quote-text">
-                    <span class="quote-mark">“</span>Her günün bir yarını var,<br>bu dünyanın da ahireti var.<span class="quote-mark">”</span>
-                </p>
-            </div>
-
+          </div>
         </div>
 
-        <!-- ================= KARAKTER SEÇİMİ (YENİ OYUN) ================= -->
-        <div id="modal-characters" class="modal">
-            <div class="modal-card">
-                <div class="modal-header">
-                    <button class="back-btn" id="close-char-btn">← GERİ</button>
-                    <h2>KARAKTER SEÇ</h2>
-                </div>
-
-                <div class="character-list">
-                    <!-- 1. Karakter -->
-                    <div class="char-card neon-red" data-name="Alper İbrahim Karakuş">
-                        <div class="char-inner">
-                            <span class="char-title">Alper İbrahim Karakuş</span>
-                            <button class="char-pick-btn">SEÇ</button>
-                        </div>
-                    </div>
-
-                    <!-- 2. Karakter -->
-                    <div class="char-card neon-red" data-name="Batuhan Keskin">
-                        <div class="char-inner">
-                            <span class="char-title">Batuhan Keskin</span>
-                            <button class="char-pick-btn">SEÇ</button>
-                        </div>
-                    </div>
-
-                    <!-- 3. Karakter -->
-                    <div class="char-card neon-red" data-name="Hamza Ayvaz">
-                        <div class="char-inner">
-                            <span class="char-title">Hamza Ayvaz</span>
-                            <button class="char-pick-btn">SEÇ</button>
-                        </div>
-                    </div>
-
-                    <!-- 4. Karakter -->
-                    <div class="char-card neon-red" data-name="Yasin Akkaya">
-                        <div class="char-inner">
-                            <span class="char-title">Yasin Akkaya</span>
-                            <button class="char-pick-btn">SEÇ</button>
-                        </div>
-                    </div>
-                </div>
+        <div id="lobby-box" class="hidden">
+          <div class="row-inline" style="justify-content:space-between;margin-bottom:10px;">
+            <div>
+              <span class="field-label">ODA KODU</span>
+              <span id="lobby-code" class="code-pill">----</span>
             </div>
+            <button id="btn-start" class="btn btn-green hidden">▶ BAŞLAT</button>
+          </div>
+
+          <div class="row-inline" style="margin-bottom:10px;">
+            <div id="slot-0" class="slot-card">1. Oyuncu: ...</div>
+            <div id="slot-1" class="slot-card">2. Oyuncu: Bekleniyor...</div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Arkadaşına Direkt Link At (Oda Kodu Otomatik Dolar)</label>
+            <div class="row-inline">
+              <input type="text" id="share-link-out" readonly style="font-size:11px;color:#fbbf24;" />
+              <button id="btn-copy-link" class="btn btn-dark">Kopyala</button>
+            </div>
+          </div>
         </div>
 
-        <!-- ================= DEVAM ET ================= -->
-        <div id="modal-continue" class="modal">
-            <div class="modal-card">
-                <div class="modal-header">
-                    <button class="back-btn" id="close-continue-btn">← GERİ</button>
-                    <h2>DEVAM ET</h2>
-                </div>
+        <div id="menu-err" class="error-msg"></div>
+      </div>
 
-                <div id="save-content" class="save-card-box">
-                    <!-- JS Tarafından Doldurulacak -->
-                </div>
+      <!-- AYARLAR PANELİ -->
+      <div id="panel-settings" class="hidden">
+        <div class="panel-title"><span>⚙️ OYUN AYARLARI</span></div>
 
-                <div class="modal-actions" id="save-actions-box">
-                    <button id="resume-btn" class="action-btn-red">DEVAM ET</button>
-                </div>
-            </div>
+        <div class="setting-row">
+          <span>Zorluk Modu</span>
+          <select id="set-difficulty">
+            <option value="practice">Practice (Granny Yok - Rahat)</option>
+            <option value="easy">Easy (Yavaş Granny)</option>
+            <option value="normal" selected>Normal (Klasik Granny)</option>
+            <option value="hard">Hard (Hızlı + Çok Kapan)</option>
+            <option value="extreme">Extreme (Kabus Modu!)</option>
+          </select>
         </div>
 
-        <!-- ================= AYARLAR ================= -->
-        <div id="modal-options" class="modal">
-            <div class="modal-card">
-                <div class="modal-header">
-                    <button class="back-btn" id="close-options-btn">← GERİ</button>
-                    <h2>AYARLAR</h2>
-                </div>
-
-                <div class="settings-list">
-                    <!-- Sesler Aç / Kapat -->
-                    <div class="setting-item">
-                        <span class="setting-label">Sesler</span>
-                        <label class="switch">
-                            <input type="checkbox" id="music-toggle" checked>
-                            <span class="slider"></span>
-                        </label>
-                    </div>
-
-                    <!-- Parlaklık Aç / Kapat -->
-                    <div class="setting-item">
-                        <span class="setting-label">Parlaklık</span>
-                        <input type="range" id="brightness-slider" min="30" max="130" value="100" class="range-slider">
-                    </div>
-
-                    <!-- Otomatik Güncelleme / Önbellek Yenileme Butonu -->
-                    <div class="setting-item">
-                        <span class="setting-label">Oyun Sürümü</span>
-                        <button id="btn-check-updates" class="btn-check-update">🔄 Güncellemeyi Al</button>
-                    </div>
-                </div>
-
-                <!-- ANTİ&G Productions Reklamı -->
-                <div class="antig-signature">
-                    ANTİ&G Productions
-                </div>
-            </div>
+        <div class="setting-row">
+          <span>Grafik Kalitesi</span>
+          <select id="set-quality">
+            <option value="low">Düşük (En Akıcı Mobil)</option>
+            <option value="medium" selected>Orta (Dengeli)</option>
+            <option value="high">Yüksek (Detaylı)</option>
+          </select>
         </div>
 
-        <!-- ================= BÖLÜMLER ================= -->
-        <div id="modal-credits" class="modal">
-            <div class="modal-card">
-                <div class="modal-header">
-                    <button class="back-btn" id="close-credits-btn">← GERİ</button>
-                    <h2>BÖLÜMLER</h2>
-                </div>
-
-                <div class="episodes-wrap">
-                    <!-- 54 TRAILER (Sade & Net) -->
-                    <div class="trailer-card" id="btn-open-trailer">
-                        <div class="trailer-name">54 TRAILER</div>
-                        <div class="trailer-action">İzlemek için dokun</div>
-                    </div>
-
-                    <div class="season-badge">1. SEZON</div>
-
-                    <div class="episode-row">
-                        <span class="ep-name">54 1. BÖLÜM</span>
-                        <span class="ep-lock">🔒 KİLİTLİ</span>
-                    </div>
-
-                    <div class="episode-row">
-                        <span class="ep-name">54 2. BÖLÜM</span>
-                        <span class="ep-lock">🔒 KİLİTLİ</span>
-                    </div>
-
-                    <div class="episode-row">
-                        <span class="ep-name">54 3. BÖLÜM</span>
-                        <span class="ep-lock">🔒 KİLİTLİ</span>
-                    </div>
-
-                    <div class="episode-row">
-                        <span class="ep-name">54 4. BÖLÜM</span>
-                        <span class="ep-lock">🔒 KİLİTLİ</span>
-                    </div>
-
-                    <div class="episode-row">
-                        <span class="ep-name">54 5. BÖLÜM</span>
-                        <span class="ep-lock">🔒 KİLİTLİ</span>
-                    </div>
-                </div>
-            </div>
+        <div class="setting-row">
+          <span>Kamera Hassasiyeti</span>
+          <input type="range" id="set-sens" min="0.4" max="2.0" step="0.1" value="1.0" />
         </div>
 
-        <!-- Bildirim Toast -->
-        <div id="toast" class="toast"></div>
+        <div class="setting-row">
+          <span>Müzik Seviyesi</span>
+          <input type="range" id="set-music" min="0" max="1" step="0.05" value="0.55" />
+        </div>
 
+        <div class="setting-row">
+          <span>Korku &amp; Efekt Sesi</span>
+          <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.8" />
+        </div>
+
+        <div class="setting-row">
+          <span>Bol Mizah &amp; Trol Sesler</span>
+          <select id="set-humor">
+            <option value="on" selected>Açık (Granny Esprileri + Trol)</option>
+            <option value="off">Kapalı (Sadece Saf Korku)</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <span>Korku VHS Filtresi</span>
+          <select id="set-vhs">
+            <option value="on" selected>Açık</option>
+            <option value="off">Kapalı</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- NASIL OYNANIR PANELİ -->
+      <div id="panel-howto" class="hidden">
+        <div class="panel-title"><span>📖 NASIL OYNANIR? (ÇOK BASİT)</span></div>
+        <ol class="guide-list">
+          <li><b>Amaç:</b> Konaktaki 4 çıkış parçasını (<b>🔨 Çekiç, ✂️ Kerpeten, 🗝️ Asma Kilit Anahtarı, 🔑 Ana Kapı Anahtarı</b>) sırayla bulup ön kapıdan kaçmak!</li>
+          <li><b>Tava ile Bayılt (BONK!):</b> Mutfaktaki <b>🍳 Kızartma Tavasını</b> alırsan, Granny'ye yaklaşıp kafasına vurarak onu <b>30 saniye bayıltabilirsin!</b></li>
+          <li><b>Saklan &amp; Sessiz Ol:</b> Eşya düşürürsen, kapa basarsan veya trol ses açarsan Granny koşarak gelir. <b>Dolaplara</b> veya <b>Yatak Altlarına</b> saklan!</li>
+          <li><b>Kafesten Kurtarma:</b> Biri yakalanırsa bodrumdaki kafese kilitlenir. Arkadaşı gelip kafesi açabilir! İkiniz de aynı anda yakalanırsanız ertesi güne (5 Gün) geçersiniz.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAY 1..5 EKRANI -->
+  <div id="day-screen" class="hidden">
+    <div id="day-title">DAY 1</div>
+    <div id="day-sub">Büyükanne uyanıyor... Sessiz olun!</div>
+  </div>
+
+  <!-- OYUN İÇİ HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-tl">
+      <div class="hud-box">
+        <div id="hud-day">📅 GÜN 1 / 5</div>
+        <div id="hud-teammates" style="font-size:11px;color:#86efac;margin-top:2px;">Sen: Hayatta</div>
+        <div class="stamina-bar-bg"><div id="stamina-fill"></div></div>
+      </div>
+      <div class="row-inline">
+        <button id="btn-mic" class="btn btn-dark" style="padding:5px 9px;font-size:11px;">🎤 Ses: Kapalı</button>
+        <button id="btn-drop-item" class="btn btn-dark hidden" style="padding:5px 9px;font-size:11px;">⬇️ Bırak</button>
+      </div>
     </div>
 
-    <!-- ================= 54 TRAILER VİDEO MODALI (TAM EKRAN EN ÜSTTE) ================= -->
-    <div id="modal-trailer" class="video-modal-fullscreen">
-        <div class="video-modal-box">
-            <div class="video-nav-bar">
-                <span class="video-title">54 TRAILER</span>
-                <button class="close-video-btn" id="close-trailer-btn">✕ KAPAT</button>
-            </div>
-            <div class="video-wrapper">
-                <video id="trailer-video" playsinline webkit-playsinline controls preload="auto">
-                    <source src="trailer.mp4" type="video/mp4">
-                    Tarayıcınız video oynatmayı desteklemiyor.
-                </video>
-            </div>
-        </div>
+    <div class="hud-tc">
+      <div id="hand-pill" class="hand-pill">✋ Elin Boş (Eşya Ara)</div>
+      <div class="door-progress">
+        <span id="dp-planks" class="dp-step">⬜ Tahta</span>
+        <span id="dp-wire" class="dp-step">⬜ Alarm</span>
+        <span id="dp-padlock" class="dp-step">⬜ Asma Kilit</span>
+        <span id="dp-master" class="dp-step">⬜ Ana Kilit</span>
+      </div>
     </div>
 
-    <!-- Ana Menü Müziği -->
-    <audio id="bg-audio" loop preload="auto" playsinline>
-        <source src="music.mp3" type="audio/mpeg">
-    </audio>
+    <div class="hud-tr">
+      <div style="font-weight:900;color:#fca5a5;margin-bottom:3px;">🧭 YÖN / DURUM</div>
+      <div id="hud-objective" style="color:#fde047;">Ön kapı için eşyaları bul!</div>
+      <div id="hud-granny-state" style="color:#9ca3af;margin-top:3px;">Granny: Evi geziyor...</div>
+    </div>
 
-    <!-- Gerçek Polis Telsizi & Siren Sesi (Tek Seferlik Çalar) -->
-    <audio id="police-audio" preload="auto" playsinline>
-        <source src="polis_sesleri.mp3" type="audio/mpeg">
-    </audio>
+    <div id="crosshair"></div>
+    <div id="interact-banner" class="hidden">[E] Etkileşim</div>
+    <div id="humor-toast"></div>
+  </div>
 
-    <script src="app.js?v=12"></script>
+  <!-- MOBİL YATAY DOKUNMATİK KONTROLLER -->
+  <div id="touch-controls" class="hidden">
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+    <div id="look-zone"></div>
+    <div class="touch-btns">
+      <button id="tbtn-sprint" class="tbtn">🏃<br/>KOŞ</button>
+      <button id="tbtn-flash" class="tbtn active">🔦<br/>FENER</button>
+      <button id="tbtn-humor" class="tbtn">😂<br/>MİZAH</button>
+      <button id="tbtn-crouch" class="tbtn">⬇️<br/>EĞİL</button>
+      <button id="tbtn-fs" class="tbtn">⛶<br/>EKRAN</button>
+      <button id="tbtn-act" class="tbtn tbtn-main">✋<br/>AL/YAP</button>
+    </div>
+  </div>
+
+  <!-- JUMPSCARE -->
+  <div id="jumpscare-overlay" class="hidden">
+    <div id="jumpscare-face">
+      <div class="js-eye left"></div>
+      <div class="js-eye right"></div>
+      <div class="js-mouth"></div>
+    </div>
+    <div id="jumpscare-caption">BÜYÜKANNE SENİ YAKALADI!</div>
+  </div>
+
+  <!-- OYUN SONU -->
+  <div id="end-overlay" class="hidden">
+    <div class="end-card">
+      <h2 id="end-title">KAÇTINIZ!</h2>
+      <p id="end-desc"></p>
+      <button id="btn-restart-menu" class="btn btn-gold">🔄 ANA MENÜYE DÖN</button>
+    </div>
+  </div>
+
+  <div id="rotate-hint">📱 En iyi deneyim için telefonu YATAY çevir!</div>
+
+  <script src="./vendor/three.min.js"></script>
+  <script src="./vendor/peerjs.min.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/map_data.js"></script>
+  <script src="./js/world.js"></script>
+  <script src="./js/host_engine.js"></script>
+  <script src="./js/game.js"></script>
 </body>
 </html>
